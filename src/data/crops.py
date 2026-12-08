@@ -34,7 +34,7 @@ IGNORE_LABEL = -1
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
-METHODS = ("baseline", "bn_only", "coral", "dann", "cdan", "oracle")
+METHODS = ("baseline", "bn_only", "coral", "dann", "cdan", "oracle", "finetune")
 
 # methods whose training step needs an unlabelled target batch. bn_only is in here
 # because it must forward target images for BatchNorm, even though it adds no loss.
@@ -91,6 +91,17 @@ class AugConfig:
     def is_identity(self) -> bool:
         return self.geometric_identity and (self.backend != "albumentations"
                                             or self.photometric_identity)
+
+
+def unsharp_mask(img_u8, amount, sigma):
+    """U = I + amount * (I - G_sigma * I), the sharpening in arXiv 2603.14694.
+
+    Deterministic PREPROCESSING, not augmentation: the paper applies it to every image,
+    train and eval alike, so it is applied outside the augmentation pipeline.
+    """
+    import cv2
+    blur = cv2.GaussianBlur(img_u8, (0, 0), sigma)
+    return cv2.addWeighted(img_u8, 1.0 + amount, blur, -amount, 0)
 
 
 def build_albumentations(aug: AugConfig):
@@ -183,12 +194,16 @@ class CropDataset(Dataset):
     """
 
     def __init__(self, crops_dir, split, train=False, use_labels=True,
-                 max_black=0.5, aug: AugConfig | None = None, manifest: pd.DataFrame | None = None):
+                 max_black=0.5, aug: AugConfig | None = None, manifest: pd.DataFrame | None = None,
+                 unsharp: float = 0.0, unsharp_sigma: float = 1.0,
+                 keep_images=None, drop_images=None):
         self.dir = Path(crops_dir)
         self.split = split
         self.train = train
         self.use_labels = use_labels
         self.aug = aug if aug is not None else AugConfig()
+        self.unsharp = float(unsharp)              # 0 = off; applied to EVERY split
+        self.unsharp_sigma = float(unsharp_sigma)
 
         self.info = json.loads((self.dir / "extract_info.json").read_text())
         self.size = int(self.info["size"])
@@ -198,6 +213,12 @@ class CropDataset(Dataset):
         if max_black is not None:
             black = rows[["black_pre", "black_post"]].max(axis=1)
             rows = rows[black <= max_black]
+        # whole images in or out, never individual buildings: in a tornado track many
+        # buildings of one image share a state, so a building-level split would leak
+        if keep_images is not None:
+            rows = rows[rows["image_id"].isin(set(keep_images))]
+        if drop_images is not None:
+            rows = rows[~rows["image_id"].isin(set(drop_images))]
         if rows.empty:
             raise ValueError(f"no usable rows for split '{split}' in {self.dir}")
 
@@ -233,6 +254,10 @@ class CropDataset(Dataset):
 
         # np.array copies out of the read-only memmap, which also keeps torch from warning
         pre_u8, post_u8 = np.array(pre_arr[r]), np.array(post_arr[r])
+
+        if self.unsharp > 0:                       # preprocessing, so before augmentation
+            pre_u8 = unsharp_mask(pre_u8, self.unsharp, self.unsharp_sigma)
+            post_u8 = unsharp_mask(post_u8, self.unsharp, self.unsharp_sigma)
 
         albu = self.train and self.aug.backend == "albumentations" and not self.aug.is_identity
         if albu:
@@ -292,7 +317,9 @@ def class_weights(labels, scheme="balanced"):
     return torch.tensor(w, dtype=torch.float32)
 
 
-def make_datasets(crops_dir, method, max_black=0.5, aug: AugConfig | None = None):
+def make_datasets(crops_dir, method, max_black=0.5, aug: AugConfig | None = None,
+                  unsharp: float = 0.0, unsharp_sigma: float = 1.0,
+                  finetune_val_frac: float = 0.15):
     """Datasets for one run. See METHODS.
 
     Returns a dict:
@@ -306,11 +333,25 @@ def make_datasets(crops_dir, method, max_black=0.5, aug: AugConfig | None = None
 
     crops_dir = Path(crops_dir)
     man = pd.read_csv(crops_dir / "manifest.csv")          # read once, share it
-    common = dict(crops_dir=crops_dir, max_black=max_black, manifest=man)
+    common = dict(crops_dir=crops_dir, max_black=max_black, manifest=man,
+                  unsharp=unsharp, unsharp_sigma=unsharp_sigma)
 
     source_train = CropDataset(split="source_train", train=True, use_labels=True, aug=aug, **common)
 
-    if method == "oracle":
+    val_imgs = None
+    if method == "finetune":
+        # arXiv 2603.14694's procedure: start from source-trained weights (model.init_from)
+        # and train on the LABELLED target only. A group-disjoint slice of target_train is
+        # held out to pick the epoch, so target_test is never used for selection.
+        tt = man[(man["split"] == "target_train") & man["ok"]]
+        imgs = np.sort(tt["image_id"].unique())
+        n_val = max(1, int(round(len(imgs) * finetune_val_frac)))
+        val_imgs = set(np.random.default_rng(0).permutation(imgs)[:n_val].tolist())
+        train = CropDataset(split="target_train", train=True, use_labels=True, aug=aug,
+                            drop_images=val_imgs, **common)
+        train_labels = train.labels
+        target = None
+    elif method == "oracle":
         # the only run allowed to read the target labels
         target_labelled = CropDataset(split="target_train", train=True, use_labels=True, aug=aug, **common)
         train = ConcatDataset([source_train, target_labelled])
@@ -324,6 +365,10 @@ def make_datasets(crops_dir, method, max_black=0.5, aug: AugConfig | None = None
 
     evaluation = {s: CropDataset(split=s, train=False, use_labels=True, **common)
                   for s in ("source_val", "target_test", "test")}
+    if val_imgs is not None:
+        evaluation["target_val"] = CropDataset(split="target_train", train=False,
+                                               use_labels=True, keep_images=val_imgs,
+                                               **common)
 
     return {"train": train, "train_labels": train_labels, "target": target, "eval": evaluation}
 

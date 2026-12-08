@@ -1,0 +1,79 @@
+WARNING: eval.select_on is 'target_val'. Choosing the best epoch with target labels invalidates an unsupervised domain-adaptation result.
+run      : runs/finetune_unsharp/seed3_20261128-174404   (finetune, seed 3)
+device   : mps
+started  : 2026-11-28 17:44:04
+train    : 34,771 buildings
+weights  : no-damage=0.372  minor-damage=1.181  major-damage=3.633  destroyed=5.349
+init     : runs/src_unsharp/seed3_20261128-171627/best.pt
+model    : resnet34, input native 64x64, encoder fully trainable, 21,679,172 params (21,679,172 trainable)
+method   : source_only
+
+epochs   : 25, best epoch chosen on target_val (macro_f1)
+
+epoch   1/25  loss 0.9033  val-loss 0.9182  train-acc 0.640  |  target_val macro_f1 0.4567  [target_test 0.4633]  (1m 06s, eta 18:19)  <- best
+epoch   2/25  loss 0.7998  val-loss 0.9288  train-acc 0.675  |  target_val macro_f1 0.4768  [target_test 0.4855]  (1m 01s, eta 18:16)  <- best
+epoch   3/25  loss 0.7679  val-loss 0.9015  train-acc 0.682  |  target_val macro_f1 0.4779  [target_test 0.4798]  (1m 01s, eta 18:15)  <- best
+epoch   4/25  loss 0.7410  val-loss 0.9284  train-acc 0.690  |  target_val macro_f1 0.4712  [target_test 0.4734]  (1m 01s, eta 18:14)
+epoch   5/25  loss 0.7107  val-loss 0.9753  train-acc 0.695  |  target_val macro_f1 0.4606  [target_test 0.4684]  (1m 01s, eta 18:14)
+epoch   6/25  loss 0.6938  val-loss 0.9861  train-acc 0.700  |  target_val macro_f1 0.4415  [target_test 0.4492]  (1m 01s, eta 18:13)
+epoch   7/25  loss 0.6699  val-loss 1.0005  train-acc 0.704  |  target_val macro_f1 0.4411  [target_test 0.4573]  (1m 01s, eta 18:13)
+epoch   8/25  loss 0.6508  val-loss 0.9511  train-acc 0.708  |  target_val macro_f1 0.4616  [target_test 0.4778]  (1m 01s, eta 18:13)
+epoch   9/25  loss 0.6165  val-loss 1.0029  train-acc 0.722  |  target_val macro_f1 0.4586  [target_test 0.4710]  (1m 01s, eta 18:13)
+epoch  10/25  loss 0.6035  val-loss 1.0421  train-acc 0.720  |  target_val macro_f1 0.4516  [target_test 0.4671]  (1m 01s, eta 18:13)
+epoch  11/25  loss 0.5847  val-loss 1.0077  train-acc 0.724  |  target_val macro_f1 0.4568  [target_test 0.4760]  (1m 01s, eta 18:13)
+epoch  12/25  loss 0.5665  val-loss 0.9893  train-acc 0.729  |  target_val macro_f1 0.4690  [target_test 0.4856]  (1m 01s, eta 18:13)
+epoch  13/25  loss 0.5435  val-loss 1.0552  train-acc 0.735  |  target_val macro_f1 0.4696  [target_test 0.4923]  (1m 01s, eta 18:13)
+epoch  14/25  loss 0.5236  val-loss 1.0348  train-acc 0.744  |  target_val macro_f1 0.4726  [target_test 0.4875]  (1m 01s, eta 18:13)
+epoch  15/25  loss 0.5121  val-loss 1.0878  train-acc 0.744  |  target_val macro_f1 0.4725  [target_test 0.4873]  (1m 01s, eta 18:13)
+epoch  16/25  loss 0.5017  val-loss 1.0739  train-acc 0.748  |  target_val macro_f1 0.4534  [target_test 0.4692]  (1m 01s, eta 18:13)
+epoch  17/25  loss 0.4822  val-loss 1.0919  train-acc 0.755  |  target_val macro_f1 0.4735  [target_test 0.4878]  (1m 01s, eta 18:13)
+epoch  18/25  loss 0.4711  val-loss 1.1066  train-acc 0.756  |  target_val macro_f1 0.4724  [target_test 0.4862]  (1m 01s, eta 18:13)
+epoch  19/25  loss 0.4615  val-loss 1.1007  train-acc 0.758  |  target_val macro_f1 0.4782  [target_test 0.4948]  (1m 01s, eta 18:12)  <- best
+epoch  20/25  loss 0.4482  val-loss 1.1163  train-acc 0.765  |  target_val macro_f1 0.4812  [target_test 0.4968]  (1m 01s, eta 18:12)  <- best
+epoch  21/25  loss 0.4444  val-loss 1.1372  train-acc 0.765  |  target_val macro_f1 0.4785  [target_test 0.4934]  (1m 01s, eta 18:12)
+epoch  22/25  loss 0.4467  val-loss 1.0941  train-acc 0.764  |  target_val macro_f1 0.4867  [target_test 0.5047]  (1m 01s, eta 18:12)  <- best
+epoch  23/25  loss 0.4366  val-loss 1.1193  train-acc 0.768  |  target_val macro_f1 0.4862  [target_test 0.5039]  (1m 01s, eta 18:12)
+epoch  24/25  loss 0.4389  val-loss 1.1418  train-acc 0.765  |  target_val macro_f1 0.4815  [target_test 0.4992]  (1m 01s, eta 18:12)
+epoch  25/25  loss 0.4341  val-loss 1.1032  train-acc 0.768  |  target_val macro_f1 0.4895  [target_test 0.5044]  (1m 01s, eta 18:12)  <- best
+
+training : 28m 50s for 25 epoch(s)   (1m 09s per epoch)
+best macro_f1 on target_val: 0.4895
+
+[source_val]  macro-F1 0.6548  acc 0.8384  bal-acc 0.7152  n=5,699
+    per-class F1: no-da=0.932  minor=0.469  major=0.391  destr=0.827
+true \ predicted
+                no-damage  minor-dam  major-dam  destroyed   recall
+no-damage           3,755        244        139         59    0.895
+minor-damage           79        240        172         22    0.468
+major-damage            6         20        157         52    0.668
+destroyed              21          6        101        626    0.830
+
+[target_val]  macro-F1 0.4895  acc 0.5321  bal-acc 0.6155  n=6,501
+    per-class F1: no-da=0.667  minor=0.383  major=0.331  destr=0.576
+true \ predicted
+                no-damage  minor-dam  major-dam  destroyed   recall
+no-damage           2,226      1,390        552        156    0.515
+minor-damage          103        689        601         43    0.480
+major-damage           14         66        329         38    0.736
+destroyed               6         15         58        215    0.731
+
+[target_test]  macro-F1 0.5044  acc 0.5576  bal-acc 0.6389  n=7,920
+    per-class F1: no-da=0.684  minor=0.405  major=0.342  destr=0.586
+true \ predicted
+                no-damage  minor-dam  major-dam  destroyed   recall
+no-damage           2,895      1,633        687        232    0.531
+minor-damage          101        825        549         52    0.540
+major-damage           14         75        381         74    0.700
+destroyed               8         15         64        315    0.784
+
+[test]  macro-F1 0.2940  acc 0.3089  bal-acc 0.3761  n=22,617
+    per-class F1: no-da=0.316  minor=0.297  major=0.201  destr=0.362
+true \ predicted
+                no-damage  minor-dam  major-dam  destroyed   recall
+no-damage           1,346        605        440      1,666    0.332
+minor-damage        2,442      2,368      2,032      5,481    0.192
+major-damage          294        424        608      1,391    0.224
+destroyed             389        216        251      2,664    0.757
+
+total    : 29m 24s  (training 28m 50s, rest is setup and final evaluation)
+written to runs/finetune_unsharp/seed3_20261128-174404

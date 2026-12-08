@@ -16,6 +16,9 @@ data:
                               # CORAL estimates a bottleneck x bottleneck covariance from ONE
                               # batch, so a small batch makes that estimate mostly noise.
   workers: 2
+  finetune_val_frac: 0.15   # target_train images held out to pick the epoch (finetune only)
+  unsharp: 0.0        # arXiv 2603.14694 preprocessing; 0 = off, deterministic, all splits
+  unsharp_sigma: 1.0
   aug:                        # one draw of parameters, applied to BOTH the pre and post crop
     backend: torchvision      # torchvision (geometric only, the original) | albumentations
     hflip: true
@@ -35,7 +38,8 @@ data:
 
 model:
   backbone: resnet34          # shared by the pre and post branch
-  pretrained: true            # ImageNet weights
+  pretrained: true
+  init_from: null     # checkpoint to start from, for sequential fine-tuning
   fusion: concat_diff         # concat_diff -> [f_pre, f_post, f_post - f_pre] (1536)
                               # concat      -> [f_pre, f_post]                 (1024)
   bottleneck: 256             # size of z, the feature CORAL and DANN align. Held below
@@ -59,7 +63,8 @@ optim:
   scheduler: cosine           # cosine | step | none
   amp: true                   # mixed precision; ignored on CPU
   grad_clip: 0                # 0 = off
-  early_stop: 1               # 1 = on
+  disc_lr: null               # DANN/CDAN discriminator lr; null = use lr above
+  early_stop: 0               # 1 = on
   min_epochs: 0
 
 method:

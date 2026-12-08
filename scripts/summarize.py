@@ -42,8 +42,10 @@ def load(runs_dir):
         row = {"method": d["method"], "seed": d["seed"], "run_dir": d.get("run_dir", f),
                "backbone": d.get("backbone") or _backbone_from_config(Path(f).parent),
                # the run folder is the configuration's identity: two runs can share
-               # (backbone, method) and still be different experiments
-               "group": d.get("group") or d["method"],
+               # (backbone, method) and still be different experiments. Older runs
+               # predate the "group" key, and falling back to d["method"] collapsed
+               # baseline / baseline_dinov2_ft2 / baseline_frozen_r34 into one row.
+               "group": d.get("group") or Path(f).parent.parent.name,
                "epochs_run": d.get("epochs_run"), "best_epoch_score": d.get("best_epoch_score"),
                "minutes": (d.get("train_seconds") or 0) / 60}
         for split, m in d["splits"].items():
@@ -108,9 +110,20 @@ def main():
     t = table(df, args.splits, metric, by=by)
     print(f"\n\nmean +/- sd over seeds  ({metric})\n")
     print(f"{'group':<24}{'backbone':<16}{'n':>3}" + "".join(f"{s:>20}" for s in args.splits))
+    missing = [s for s in args.splits if s not in t.columns]
+    if missing:
+        # a metric name that no run recorded (e.g. "f1" instead of "f1/minor-damage")
+        # used to surface as KeyError deep in the print loop
+        have = sorted({c.split("/", 1)[1] for c in df.columns
+                       if "/" in c and c.split("/", 1)[0] in set(args.splits)})
+        print(f"\n  no '{metric}' recorded for split(s): {', '.join(missing)}")
+        print(f"  metrics available: {', '.join(have)}\n")
     for _, r in t.iterrows():
         cells = ""
         for s in args.splits:
+            if s not in r or pd.isna(r.get(s, np.nan)):
+                cells += f"{'-':>20}"
+                continue
             sd = r.get(f"{s}_sd", np.nan)
             cells += f"{r[s]:>13.4f} +/-{sd:>5.4f}" if pd.notna(sd) else f"{r[s]:>20.4f}"
         print(f"{str(r['group']):<24}{str(r['backbone']):<16}{int(r['seeds']):>3}" + cells)

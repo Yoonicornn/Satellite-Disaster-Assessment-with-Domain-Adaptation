@@ -81,6 +81,14 @@ class DataCfg(Section):
     max_black: float = Field(default=0.5, ge=0, le=1, description="drop crops blacker than this")
     batch_size: int = Field(default=64, gt=0, description="source batch; target batch matches it")
     workers: int = Field(default=2, ge=0)
+    finetune_val_frac: float = Field(default=0.15, gt=0, lt=0.5,
+        description="share of target_train IMAGES held out to pick the epoch, "
+                    "method=finetune only. Group-disjoint, so no building leaks.")
+    unsharp: float = Field(default=0.0, ge=0, le=5,
+        description="unsharp-mask amount, the preprocessing in arXiv 2603.14694. 0 = off. "
+                    "Deterministic and applied to train AND eval, unlike data.aug.")
+    unsharp_sigma: float = Field(default=1.0, gt=0, le=10,
+        description="gaussian sigma for the unsharp mask")
     aug: AugCfg = Field(default_factory=AugCfg)
 
 
@@ -88,6 +96,10 @@ class ModelCfg(Section):
     backbone: Literal["resnet18", "resnet34", "resnet50",
                       "dinov2_vits14", "dinov2_vitb14"] = "resnet34"
     pretrained: bool = True
+    init_from: str | None = Field(default=None,
+        description="checkpoint to load before training, for sequential fine-tuning. "
+                    "Path to a best.pt; its encoder+head weights are loaded, then training "
+                    "continues on whatever data the method asks for.")
     fusion: Literal["concat_diff", "concat"] = "concat_diff"
     bottleneck: int = Field(default=256, gt=0, description="size of z, the feature DA aligns")
     dropout: float = Field(default=0.3, ge=0, lt=1)
@@ -129,6 +141,9 @@ class OptimCfg(Section):
     scheduler: Literal["cosine", "step", "none"] = "cosine"
     amp: bool = True
     grad_clip: float = Field(default=0, ge=0, description="0 = off")
+    disc_lr: float | None = Field(default=None, gt=0,
+        description="learning rate for the DANN/CDAN discriminator; None = optim.lr. "
+                    "A higher value lets it keep up with the encoder it is fighting.")
     early_stop: int = Field(default=0, ge=0,
                             description="stop after N epochs with no improvement; 0 = off")
     min_epochs: int = Field(default=0, ge=0, description="never stop early before this epoch")
@@ -174,6 +189,11 @@ class OracleMethod(Section):
     name: Literal["oracle"]
 
 
+class FinetuneMethod(Section):
+    """arXiv 2603.14694: start from source-trained weights, train on labelled target."""
+    name: Literal["finetune"]
+
+
 class BnOnlyMethod(Section):
     """Control: forwards target batches so BatchNorm adapts, but adds no loss. Separates
     BatchNorm adaptation from what CORAL and DANN actually contribute."""
@@ -190,7 +210,12 @@ class DannMethod(Section):
     name: Literal["dann"]
     lambda_max: float = Field(default=1.0, gt=0, description="value the ramp approaches")
     gamma: float = Field(default=10.0, gt=0, description="steepness of the ramp (paper value)")
-    hidden: int = Field(default=256, gt=0, description="discriminator: z -> hidden -> 2")
+    hidden: int = Field(default=256, gt=0, description="discriminator width")
+    layers: int = Field(default=1, ge=1, le=4,
+        description="number of hidden layers in the discriminator (1 = the paper's)")
+    dropout: float | None = Field(default=None, ge=0, lt=1,
+        description="discriminator dropout; None = model.dropout. Lower it to strengthen "
+                    "the discriminator - this is the one module you WANT to overfit.")
 
 
 class CdanMethod(Section):
@@ -199,14 +224,19 @@ class CdanMethod(Section):
     name: Literal["cdan"]
     lambda_max: float = Field(default=1.0, gt=0, description="value the ramp approaches")
     gamma: float = Field(default=10.0, gt=0, description="steepness of the ramp (paper value)")
-    hidden: int = Field(default=256, gt=0, description="discriminator: (bottleneck*4) -> hidden -> hidden -> 2")
+    hidden: int = Field(default=256, gt=0, description="discriminator width")
+    layers: int = Field(default=2, ge=1, le=4,
+        description="number of hidden layers in the discriminator")
+    dropout: float | None = Field(default=None, ge=0, lt=1,
+        description="discriminator dropout; None = model.dropout")
     entropy: bool = Field(default=False,
                           description="CDAN+E: weight examples by prediction confidence. "
                                       "Risky here - the model is confidently wrong on caribbean")
 
 
 Method = Annotated[
-    Union[BaselineMethod, BnOnlyMethod, CoralMethod, DannMethod, CdanMethod, OracleMethod],
+    Union[BaselineMethod, BnOnlyMethod, CoralMethod, DannMethod, CdanMethod, OracleMethod,
+          FinetuneMethod],
     Field(discriminator="name"),
 ]
 

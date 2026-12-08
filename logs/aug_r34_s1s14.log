@@ -1,0 +1,155 @@
+experiment: aug_r34   seeds: 1 14   epochs: 25
+
+run group                        config    seed     est
+baseline_aug                     baseline  1        48m
+bn_only_aug                      bn_only   1        48m
+coral_aug                        coral     1        48m
+dann_aug                         dann      1        48m
+cdan_aug                         cdan      1        50m
+baseline_aug                     baseline  14       48m
+bn_only_aug                      bn_only   14       48m
+coral_aug                        coral     14       48m
+dann_aug                         dann      14       48m
+cdan_aug                         cdan      14       50m
+
+estimated total: 8h 4m   (finishes about Wed 09:59)
+
+started : Wed  2 Dec 2026 01:55:06 EST
+--- baseline_aug seed1   started Wed 01:55:06   -> logs/baseline_aug_seed1.log
+    done in 27 min   best macro_f1 on source_val: 0.7190
+--- bn_only_aug seed1   started Wed 02:23:02   -> logs/bn_only_aug_seed1.log
+    done in 34 min   best macro_f1 on source_val: 0.7159
+--- coral_aug seed1   started Wed 02:57:55   -> logs/coral_aug_seed1.log
+    done in 49 min   best macro_f1 on source_val: 0.7186
+--- dann_aug seed1   started Wed 03:47:14   -> logs/dann_aug_seed1.log
+    done in 49 min   best macro_f1 on source_val: 0.7110
+--- cdan_aug seed1   started Wed 04:36:42   -> logs/cdan_aug_seed1.log
+    done in 49 min   best macro_f1 on source_val: 0.6992
+--- baseline_aug seed14   started Wed 05:26:05   -> logs/baseline_aug_seed14.log
+    done in 27 min   best macro_f1 on source_val: 0.7133
+--- bn_only_aug seed14   started Wed 05:53:52   -> logs/bn_only_aug_seed14.log
+    done in 34 min   best macro_f1 on source_val: 0.7062
+--- coral_aug seed14   started Wed 06:28:41   -> logs/coral_aug_seed14.log
+    done in 49 min   best macro_f1 on source_val: 0.7107
+--- dann_aug seed14   started Wed 07:18:11   -> logs/dann_aug_seed14.log
+    done in 49 min   best macro_f1 on source_val: 0.7008
+--- cdan_aug seed14   started Wed 08:07:36   -> logs/cdan_aug_seed14.log
+    done in 49 min   best macro_f1 on source_val: 0.6915
+
+finished: Wed  2 Dec 2026 08:56:51 EST   (421 min)
+
+NOTE: 32 run groups present. Each is a separate configuration and they are never averaged together. Compare across them only deliberately - a backbone or freezing change means the whole grid has to be re-run.
+
+all runs (54)
+
+group                   backbone         seed  ep    min    source_val   target_test          test
+baseline                resnet34            1  25     26        0.7072        0.5376        0.2140
+baseline                resnet34            3  25     27        0.7147        0.5316        0.2143
+baseline                resnet34           14  25     27        0.7129        0.5314        0.2220
+baseline_aug            resnet34            1  25     27        0.7190        0.5410        0.3102
+baseline_aug            resnet34            3  25     27        0.7230        0.5392        0.3005
+baseline_aug            resnet34           14  25     27        0.7133        0.5342        0.2872
+baseline_dinov2_ft2     dinov2_vits14       1  25     87        0.7522        0.5620        0.3191
+baseline_dinov2_ft2     dinov2_vits14       3  25     87        0.7606        0.5519        0.3291
+baseline_dinov2_ft2     dinov2_vits14      14  25     87        0.7532        0.5578        0.3488
+baseline_dinov2_ft2_aug dinov2_vits14       3  25     87        0.7515        0.5442        0.3721
+baseline_frozen_dinov2  dinov2_vits14       1  25     71        0.7108        0.5119        0.3373
+baseline_frozen_dinov2  dinov2_vits14       3  25     71        0.7205        0.5164        0.3349
+baseline_frozen_dinov2  dinov2_vits14      14  25     70        0.7061        0.5117        0.3544
+baseline_frozen_r34     resnet34            3  25     10        0.6087        0.4411        0.2106
+bn_only                 resnet34            1  25     33        0.7188        0.5334        0.2438
+bn_only                 resnet34            3  25     33        0.7195        0.5339        0.2279
+bn_only                 resnet34           14  25     33        0.7239        0.5378        0.2350
+bn_only_aug             resnet34            1  25     34        0.7159        0.5356        0.3013
+bn_only_aug             resnet34            3  25     33        0.7084        0.5261        0.3051
+bn_only_aug             resnet34           14  25     34        0.7062        0.5307        0.3034
+bn_only_dinov2_ft2_aug  dinov2_vits14       3  25    136        0.7501        0.5348        0.3778
+cdan_aug                resnet34            1  25     48        0.6992        0.5266        0.2764
+cdan_aug                resnet34            3  25     48        0.6825        0.5128        0.2581
+cdan_aug                resnet34           14  25     48        0.6915        0.5226        0.2662
+cdan_aug_discC          resnet34            3  25     48        0.6861        0.5247        0.2693
+cdan_dinov2_ft2         dinov2_vits14       3  25    152        0.7460        0.5034        0.3171
+cdan_dinov2_ft2_aug     dinov2_vits14       3  25     62        0.7424        0.4801        0.3184
+cdan_dinov2_ft2_aug_discCdinov2_vits14       3  25    153        0.7431        0.5082        0.3234
+cdan_dinov2_ft2_lmax5   dinov2_vits14       3  25    153        0.7497        0.5292        0.3498
+cdan_r34_lmax5          resnet34            3  25     48        0.6901        0.5007        0.1719
+coral                   resnet34            1  25     48        0.7199        0.5350        0.2356
+coral                   resnet34            3  25     48        0.7141        0.5313        0.2183
+coral                   resnet34           14  25     48        0.7158        0.5289        0.2167
+coral_aug               resnet34            1  25     48        0.7186        0.5315        0.2825
+coral_aug               resnet34            3  25     48        0.7084        0.5397        0.2694
+coral_aug               resnet34           14  25     48        0.7107        0.5355        0.2706
+coral_dinov2_ft2        dinov2_vits14       3  25    153        0.7565        0.5407        0.3370
+coral_dinov2_ft2_aug    dinov2_vits14       3  25     92        0.7552        0.5341        0.3497
+coral_dinov2_ft2_lam200 dinov2_vits14       3  25    152        0.7567        0.5088        0.2798
+coral_r34_lam200        resnet34            3  25     48        0.7100        0.5413        0.2188
+dann                    resnet34            1  25     48        0.7121        0.5364        0.2360
+dann                    resnet34            3  25     48        0.7108        0.5280        0.2191
+dann                    resnet34           14  25     48        0.7162        0.5318        0.2271
+dann_aug                resnet34            1  25     48        0.7110        0.5404        0.2958
+dann_aug                resnet34            3  25     48        0.6966        0.5295        0.2892
+dann_aug                resnet34           14  25     48        0.7008        0.5312        0.2885
+dann_aug_discC          resnet34            3  25     49        0.7056        0.5367        0.2631
+dann_dinov2_ft2         dinov2_vits14       3  25    154        0.7484        0.5482        0.2873
+dann_dinov2_ft2_aug     dinov2_vits14       3  25    154        0.7625        0.5521        0.2975
+dann_dinov2_ft2_aug_discCdinov2_vits14       3  25    152        0.7496        0.5344        0.3211
+dann_dinov2_ft2_lmax5   dinov2_vits14       3  25    152        0.7510        0.5138        0.2905
+dann_r34_lmax5          resnet34            3  25     48        0.6962        0.5208        0.2043
+finetune_unsharp        resnet34            3  25     29        0.6548        0.5044        0.2940
+src_unsharp             resnet34            3  25     26        0.7078        0.5232        0.2193
+
+
+mean +/- sd over seeds  (macro_f1)
+
+group                   backbone          n          source_val         target_test                test
+baseline                resnet34          3       0.7116 +/-0.0039       0.5335 +/-0.0035       0.2168 +/-0.0045
+baseline_aug            resnet34          3       0.7184 +/-0.0049       0.5381 +/-0.0035       0.2993 +/-0.0115
+baseline_dinov2_ft2     dinov2_vits14     3       0.7553 +/-0.0046       0.5572 +/-0.0051       0.3323 +/-0.0151
+baseline_dinov2_ft2_aug dinov2_vits14     1              0.7515              0.5442              0.3721
+baseline_frozen_dinov2  dinov2_vits14     3       0.7124 +/-0.0074       0.5133 +/-0.0026       0.3422 +/-0.0106
+baseline_frozen_r34     resnet34          1              0.6087              0.4411              0.2106
+bn_only                 resnet34          3       0.7207 +/-0.0028       0.5350 +/-0.0024       0.2356 +/-0.0080
+bn_only_aug             resnet34          3       0.7102 +/-0.0051       0.5308 +/-0.0048       0.3032 +/-0.0019
+bn_only_dinov2_ft2_aug  dinov2_vits14     1              0.7501              0.5348              0.3778
+cdan_aug                resnet34          3       0.6911 +/-0.0084       0.5206 +/-0.0071       0.2669 +/-0.0092
+cdan_aug_discC          resnet34          1              0.6861              0.5247              0.2693
+cdan_dinov2_ft2         dinov2_vits14     1              0.7460              0.5034              0.3171
+cdan_dinov2_ft2_aug     dinov2_vits14     1              0.7424              0.4801              0.3184
+cdan_dinov2_ft2_aug_discCdinov2_vits14     1              0.7431              0.5082              0.3234
+cdan_dinov2_ft2_lmax5   dinov2_vits14     1              0.7497              0.5292              0.3498
+cdan_r34_lmax5          resnet34          1              0.6901              0.5007              0.1719
+coral                   resnet34          3       0.7166 +/-0.0030       0.5317 +/-0.0030       0.2235 +/-0.0105
+coral_aug               resnet34          3       0.7125 +/-0.0054       0.5356 +/-0.0041       0.2742 +/-0.0072
+coral_dinov2_ft2        dinov2_vits14     1              0.7565              0.5407              0.3370
+coral_dinov2_ft2_aug    dinov2_vits14     1              0.7552              0.5341              0.3497
+coral_dinov2_ft2_lam200 dinov2_vits14     1              0.7567              0.5088              0.2798
+coral_r34_lam200        resnet34          1              0.7100              0.5413              0.2188
+dann                    resnet34          3       0.7130 +/-0.0028       0.5320 +/-0.0042       0.2274 +/-0.0084
+dann_aug                resnet34          3       0.7028 +/-0.0074       0.5337 +/-0.0058       0.2912 +/-0.0040
+dann_aug_discC          resnet34          1              0.7056              0.5367              0.2631
+dann_dinov2_ft2         dinov2_vits14     1              0.7484              0.5482              0.2873
+dann_dinov2_ft2_aug     dinov2_vits14     1              0.7625              0.5521              0.2975
+dann_dinov2_ft2_aug_discCdinov2_vits14     1              0.7496              0.5344              0.3211
+dann_dinov2_ft2_lmax5   dinov2_vits14     1              0.7510              0.5138              0.2905
+dann_r34_lmax5          resnet34          1              0.6962              0.5208              0.2043
+finetune_unsharp        resnet34          1              0.6548              0.5044              0.2940
+src_unsharp             resnet34          1              0.7078              0.5232              0.2193
+
+
+what each part contributes  [resnet34]  (macro_f1, mean over seeds)
+
+  [source_val]   baseline seed-to-seed sd = 0.0039   <- a gain smaller than this is not a result
+    BatchNorm adaptation   baseline -> bn_only   +0.0091  above noise
+    coral alignment loss   bn_only  -> coral   -0.0041  WORSE, beyond noise
+    dann alignment loss    bn_only  -> dann    -0.0077  WORSE, beyond noise
+
+  [target_test]   baseline seed-to-seed sd = 0.0035   <- a gain smaller than this is not a result
+    BatchNorm adaptation   baseline -> bn_only   +0.0015  within noise
+    coral alignment loss   bn_only  -> coral   -0.0033  within noise
+    dann alignment loss    bn_only  -> dann    -0.0030  within noise
+
+  [test]   baseline seed-to-seed sd = 0.0045   <- a gain smaller than this is not a result
+    BatchNorm adaptation   baseline -> bn_only   +0.0188  above noise
+    coral alignment loss   bn_only  -> coral   -0.0120  WORSE, beyond noise
+    dann alignment loss    bn_only  -> dann    -0.0082  WORSE, beyond noise
+

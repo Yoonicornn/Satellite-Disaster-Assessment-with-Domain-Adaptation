@@ -1,0 +1,68 @@
+run      : runs/src_unsharp/seed14_20261202-223701   (baseline, seed 14)
+device   : mps
+started  : 2026-12-02 22:37:01
+train    : 31,339 buildings
+weights  : no-damage=0.334  minor-damage=3.056  major-damage=6.438  destroyed=1.910
+model    : resnet34, input native 64x64, encoder fully trainable, 21,679,172 params (21,679,172 trainable)
+method   : source_only
+
+epochs   : 25, best epoch chosen on source_val (macro_f1)
+
+epoch   1/25  loss 0.7766  val-loss 0.8082  train-acc 0.785  |  source_val macro_f1 0.6075  [target_test 0.4597]  (1m 01s, eta 23:10)  <- best
+epoch   2/25  loss 0.5757  val-loss 0.6574  train-acc 0.854  |  source_val macro_f1 0.6488  [target_test 0.4953]  (56s, eta 23:07)  <- best
+epoch   3/25  loss 0.5356  val-loss 0.8509  train-acc 0.865  |  source_val macro_f1 0.6193  [target_test 0.4795]  (56s, eta 23:05)
+epoch   4/25  loss 0.5116  val-loss 0.7463  train-acc 0.869  |  source_val macro_f1 0.6544  [target_test 0.5019]  (56s, eta 23:05)  <- best
+epoch   5/25  loss 0.4810  val-loss 0.6991  train-acc 0.878  |  source_val macro_f1 0.6763  [target_test 0.5116]  (56s, eta 23:04)  <- best
+epoch   6/25  loss 0.4622  val-loss 0.6678  train-acc 0.882  |  source_val macro_f1 0.6906  [target_test 0.5306]  (55s, eta 23:04)  <- best
+epoch   7/25  loss 0.4528  val-loss 0.7106  train-acc 0.878  |  source_val macro_f1 0.6800  [target_test 0.5113]  (55s, eta 23:04)
+epoch   8/25  loss 0.4344  val-loss 0.7143  train-acc 0.888  |  source_val macro_f1 0.6906  [target_test 0.5206]  (56s, eta 23:04)
+epoch   9/25  loss 0.4199  val-loss 0.7341  train-acc 0.890  |  source_val macro_f1 0.6932  [target_test 0.5181]  (55s, eta 23:04)  <- best
+epoch  10/25  loss 0.4058  val-loss 0.7727  train-acc 0.891  |  source_val macro_f1 0.6720  [target_test 0.4949]  (55s, eta 23:03)
+epoch  11/25  loss 0.3947  val-loss 0.7622  train-acc 0.891  |  source_val macro_f1 0.6946  [target_test 0.5239]  (55s, eta 23:03)  <- best
+epoch  12/25  loss 0.3813  val-loss 0.7218  train-acc 0.895  |  source_val macro_f1 0.7061  [target_test 0.5155]  (56s, eta 23:03)  <- best
+epoch  13/25  loss 0.3674  val-loss 0.7344  train-acc 0.899  |  source_val macro_f1 0.6922  [target_test 0.5156]  (56s, eta 23:03)
+epoch  14/25  loss 0.3542  val-loss 0.7706  train-acc 0.902  |  source_val macro_f1 0.6976  [target_test 0.5252]  (55s, eta 23:03)
+epoch  15/25  loss 0.3349  val-loss 0.8212  train-acc 0.905  |  source_val macro_f1 0.6945  [target_test 0.5239]  (56s, eta 23:03)
+epoch  16/25  loss 0.3334  val-loss 0.8054  train-acc 0.904  |  source_val macro_f1 0.7074  [target_test 0.5347]  (55s, eta 23:03)  <- best
+epoch  17/25  loss 0.3187  val-loss 0.8366  train-acc 0.909  |  source_val macro_f1 0.6953  [target_test 0.5214]  (56s, eta 23:03)
+epoch  18/25  loss 0.3100  val-loss 0.7643  train-acc 0.911  |  source_val macro_f1 0.7004  [target_test 0.5320]  (56s, eta 23:03)
+epoch  19/25  loss 0.3050  val-loss 0.8036  train-acc 0.911  |  source_val macro_f1 0.6927  [target_test 0.5240]  (55s, eta 23:03)
+epoch  20/25  loss 0.2885  val-loss 0.8383  train-acc 0.914  |  source_val macro_f1 0.7042  [target_test 0.5274]  (56s, eta 23:03)
+epoch  21/25  loss 0.2935  val-loss 0.8049  train-acc 0.915  |  source_val macro_f1 0.6973  [target_test 0.5274]  (55s, eta 23:03)
+epoch  22/25  loss 0.2857  val-loss 0.8038  train-acc 0.915  |  source_val macro_f1 0.7086  [target_test 0.5348]  (56s, eta 23:03)  <- best
+epoch  23/25  loss 0.2791  val-loss 0.8702  train-acc 0.918  |  source_val macro_f1 0.6956  [target_test 0.5206]  (56s, eta 23:03)
+epoch  24/25  loss 0.2744  val-loss 0.8392  train-acc 0.919  |  source_val macro_f1 0.7031  [target_test 0.5302]  (56s, eta 23:03)
+epoch  25/25  loss 0.2802  val-loss 0.8521  train-acc 0.916  |  source_val macro_f1 0.6981  [target_test 0.5228]  (55s, eta 23:03)
+
+training : 26m 23s for 25 epoch(s)   (1m 03s per epoch)
+best macro_f1 on source_val: 0.7086
+
+[source_val]  macro-F1 0.7086  acc 0.8758  bal-acc 0.7525  n=5,699
+    per-class F1: no-da=0.951  minor=0.563  major=0.479  destr=0.842
+true \ predicted
+                no-damage  minor-dam  major-dam  destroyed   recall
+no-damage           3,883        167         65         82    0.925
+minor-damage           70        278        119         46    0.542
+major-damage            4         28        151         52    0.643
+destroyed              12          2         61        679    0.901
+
+[target_test]  macro-F1 0.5348  acc 0.6696  bal-acc 0.5986  n=7,920
+    per-class F1: no-da=0.799  minor=0.442  major=0.371  destr=0.527
+true \ predicted
+                no-damage  minor-dam  major-dam  destroyed   recall
+no-damage           4,021        966        168        292    0.738
+minor-damage          483        757        218         69    0.496
+major-damage           84        158        224         78    0.412
+destroyed              33         15         53        301    0.749
+
+[test]  macro-F1 0.2228  acc 0.2532  bal-acc 0.3596  n=22,617
+    per-class F1: no-da=0.314  minor=0.107  major=0.115  destr=0.355
+true \ predicted
+                no-damage  minor-dam  major-dam  destroyed   recall
+no-damage           1,607        126        111      2,213    0.396
+minor-damage        3,771        717        518      7,317    0.058
+major-damage          570        186        206      1,755    0.076
+destroyed             216         65         42      3,197    0.908
+
+total    : 26m 48s  (training 26m 23s, rest is setup and final evaluation)
+written to runs/src_unsharp/seed14_20261202-223701

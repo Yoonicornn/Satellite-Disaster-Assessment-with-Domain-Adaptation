@@ -13,26 +13,42 @@ For the reasoning behind every decision and all measured numbers, see **[analysi
 
 ## Short version of the result
 
-**No domain-adaptation method helped, on either backbone.** CORAL, DANN and CDAN all scored at
-or below the baseline. The only adaptation effect we could measure was BatchNorm statistics
-adapting to the target, worth +0.019 macro-F1, and that happens for free inside CORAL and DANN
-rather than coming from their loss.
+All numbers below are **mean over 3 seeds** (1, 3, 14). 78 runs, 33 configurations.
+
+**No domain-adaptation method helped, on either backbone.** Of the 14 method cells in the main
+tables, **exactly one beats its own source-only baseline by more than the baseline's seed
+spread** — and it is the BatchNorm control, not an alignment loss. Five cells are reliably worse.
+CORAL, DANN and CDAN scored at or below the baseline everywhere that matters.
 
 **Two things did help, and neither is a DA method.**
 
 | change | gain on caribbean (`test`) |
 |---|---|
-| DINOv2 ViT-S/14 instead of ResNet-34 | **+0.116** (3 seeds) |
-| photometric augmentation, ResNet baseline | **+0.086** (1 seed, 19x the baseline sd) |
-| best DA method | at or below baseline |
+| DINOv2 ViT-S/14 instead of ResNet-34 | **+0.116** (25.7x the baseline sd) |
+| photometric augmentation, ResNet-34 baseline | **+0.083** (18.3x) |
+| photometric augmentation, DINOv2 baseline | +0.022 (1.5x — noise) |
+| best DA method, either backbone | at or below baseline |
 
-Best caribbean score so far is **0.3778** (`bn_only` + DINOv2 ft2 + augmentation), up from 0.3498.
+Best caribbean score is **0.355**, a tie between `baseline_dinov2_ft2_aug` (0.3545 ± 0.0153) and
+`coral_dinov2_ft2_aug` (0.3549 ± 0.0081). The tie is the point: adding CORAL to the best
+configuration changes it by 0.0004.
 
-**We now know *why* the DA methods fail, not just that they do.** The DANN/CDAN discriminator
-sits at chance (domain loss 0.67-0.69 against ln 2 = 0.693) while an offline probe separates the
-same features at 0.73 - so the discriminator is too weak, the features are not aligned. CORAL's
-objective converges to ~0 but contributes only 3 % of the loss and leaves the features just as
-separable. [Section 8.7](#87-augmentation) and analysis.md 10.13 have the numbers.
+For scale, **uniform-random guessing scores macro-F1 ≈ 0.226 on caribbean**. The ResNet baseline
+scores 0.2168 — it transfers nothing to the unseen region.
+
+**We beat the paper's method without using any target labels.** Paper 2's recipe (unsharp
+preprocessing + supervised fine-tuning on labelled target data) reproduces at 0.3073 ± 0.0115.
+Our best label-free configuration is 0.3545, **+0.047**. The unsharp preprocessing on its own is
+worth +0.005, i.e. nothing — the paper method's entire gain is the target labels.
+[Section 8.8](#88-paper-2s-method-reproduced).
+
+**We now know *why* the DA methods fail, not just that they do.** In the default runs the
+DANN/CDAN discriminator sits at chance (domain loss 0.67-0.69 against ln 2 = 0.693) while an
+offline probe separates the same features at 0.70-0.75, so the discriminator is too weak and the
+features are not aligned. Then we gave it a wider discriminator: alignment improved a lot (probe
+0.727 -> 0.629, within 0.05 of the floor it cannot cross) and **caribbean still did not reliably
+improve**. So the optimisation failure was real but it was not the thing holding the methods
+back — the label-shift ceiling is. analysis.md 10.13 and 10.13a have the numbers.
 
 The representation and the input distribution mattered. The alignment objectives did not.
 
@@ -90,7 +106,11 @@ Satellite-Disaster-Assessment-with-Domain-Adaptation/
 │   ├── create_subset.py       raw xBD -> xbd_subset/<type>/
 │   ├── extract_crops.py       xbd_subset -> crops/<type>_<size>/ + the splits
 │   ├── run.sh                 ONE runner; experiments are named presets inside it
+│   ├── run_paper2.sh          the two-stage paper-2 pipeline (unsharp -> target fine-tune)
 │   ├── summarize.py           runs/*/*/metrics.json -> mean +/- std table
+│   ├── per_class.py           per-class F1 for one split, all four classes side by side
+│   ├── register.py            experiment register: every run group by family, --missing, --md
+│   ├── chance_level.py        random / majority-class macro-F1 floors from the manifest
 │   ├── progress.py            per-run state, including runs still training
 │   ├── watch_runs.py          live progress of every run
 │   └── per_event.py           scores split by event (geography vs hazard)
@@ -110,6 +130,7 @@ Satellite-Disaster-Assessment-with-Domain-Adaptation/
 │   └── models/siamese.py      the shared network, both backbones
 ├── xbd_subset/wind/           output of create_subset.py            (git-ignored)
 ├── analysis.md                decisions, measurements and findings
+├── EXPERIMENTS.md             design register: what each run family tests, confidence per cell
 └── README.md
 ```
 
@@ -223,6 +244,17 @@ nohup caffeinate -i bash scripts/run.sh aug_all > logs/aug_all.log 2>&1 &
 | `aug_baselines` | baseline + augmentation, all seeds |
 | `highlambda` | CORAL/DANN/CDAN at 5x the default lambda |
 | `da_default` | CORAL/DANN/CDAN at the configs' own lambda |
+| `discC` | DANN/CDAN with a wider discriminator (see analysis.md 10.13a) |
+
+The paper-2 comparison is a separate script, because stage 2 has to start from stage 1's
+checkpoint and selects on `target_val`:
+
+```bash
+SEED=3 nohup caffeinate -i bash scripts/run_paper2.sh > logs/paper2_s3.log 2>&1 &
+```
+
+It skips any stage that already has a `metrics.json` for that seed, and it sets
+`optim.early_stop=0` explicitly rather than inheriting it.
 
 Knobs: `SEEDS="1 3 14"`, `EPOCHS=25`, `EXTRA="key=value"`, `SKIP_DONE=0`, `RESUME=1`,
 `WITH_AUG=1|mild` (adds augmentation to any preset and suffixes the run group so it never
@@ -348,7 +380,15 @@ accuracy would reward a model that ignores the damaged classes.
 **Setup.** 25 epochs, best checkpoint on `source_val` macro-F1, never on target labels.
 Crops 64x64, stratified group split with seed 8, bottleneck 256, batch 128, weighted
 cross-entropy, AdamW. DINOv2 runs resize crops to 126x126 inside the encoder. Sections 8.1-8.6
-are **without** photometric augmentation; 8.7 adds it.
+are **without** photometric augmentation; 8.7 adds it; 8.8 is the paper-2 comparison.
+
+**Every number in the main tables is mean ± std over 3 seeds (1, 3, 14).** The only single-seed
+numbers in this repo are the lambda and discriminator ablations, and they are labelled where they
+appear.
+
+**Chance level matters here.** Uniform-random guessing scores macro-F1 ≈ 0.226 on the caribbean
+split, and always predicting minor-damage scores 0.176 (`python scripts/chance_level.py`). A
+caribbean score near 0.22 means the model transferred nothing.
 
 Regenerate with `python scripts/summarize.py`.
 
@@ -360,8 +400,8 @@ Regenerate with `python scripts/summarize.py`.
 | Configuration | source_val (us-central) | target_test (us-south) | test (caribbean) |
 |---|---|---|---|
 | ResNet-34, fine-tuned | 0.7116 ± 0.0039 | 0.5335 ± 0.0035 | 0.2168 ± 0.0045 |
-| ResNet-34, frozen *(1 seed)* | 0.6087 | 0.4411 | 0.2106 |
-| DINOv2 ViT-S/14, frozen | 0.7125 ± 0.0073 | 0.5133 ± 0.0027 | **0.3422** ± 0.0106 |
+| ResNet-34, frozen | 0.6103 ± 0.0037 | 0.4419 ± 0.0037 | 0.2113 ± 0.0013 |
+| DINOv2 ViT-S/14, frozen | 0.7124 ± 0.0074 | 0.5133 ± 0.0026 | **0.3422** ± 0.0106 |
 | **DINOv2 ViT-S/14, last 2 blocks** | **0.7553** ± 0.0046 | **0.5572** ± 0.0051 | 0.3323 ± 0.0151 |
 
 DINOv2 with the last two blocks fine-tuned beats the ResNet baseline on **every** split:
@@ -369,12 +409,16 @@ DINOv2 with the last two blocks fine-tuned beats the ResNet baseline on **every*
 | split | gain | in units of the ResNet baseline's sd |
 |---|---|---|
 | source_val | +0.0437 | 11.2× |
-| target_test | +0.0237 | 6.7× |
-| test | +0.1156 | 25.5× |
+| target_test | +0.0237 | 6.8× |
+| test | +0.1155 | 25.7× |
 
 The frozen-ResNet row is the control that rules out "freezing is what helped" — freezing a
-ResNet makes everything worse. Frozen against frozen, DINOv2 beats ResNet by +0.112, +0.075 and
-+0.124.
+ResNet makes everything worse (−0.101, −0.092, −0.006). Frozen against frozen, DINOv2 beats
+ResNet by **+0.102, +0.071 and +0.131**.
+
+Worth knowing before reading 8.2 and 8.3: DINOv2's features are **more** domain-separable than
+ResNet-34's (probe 0.766 vs 0.750, analysis.md 10.11) and still transfer +0.116 better.
+Separability and transfer are not the same quantity.
 
 ### 8.2 Domain adaptation on ResNet-34 — mean ± std over 3 seeds
 
@@ -384,33 +428,49 @@ ResNet makes everything worse. Frozen against frozen, DINOv2 beats ResNet by +0.
 | **bn_only (control)** | **0.7207** ± 0.0028 | **0.5350** ± 0.0024 | **0.2356** ± 0.0080 |
 | CORAL | 0.7166 ± 0.0030 | 0.5317 ± 0.0030 | 0.2235 ± 0.0105 |
 | DANN | 0.7130 ± 0.0028 | 0.5320 ± 0.0042 | 0.2274 ± 0.0084 |
+| CDAN | 0.6910 ± 0.0068 | 0.5067 ± 0.0041 | 0.2083 ± 0.0052 |
 
 What each part contributes, against the baseline's own seed-to-seed spread:
 
-| Split | baseline sd | BatchNorm (baseline → bn_only) | CORAL loss (bn_only → coral) | DANN loss (bn_only → dann) |
-|---|---|---|---|---|
-| source_val | 0.0039 | **+0.0091** above noise | −0.0041 worse | −0.0077 worse |
-| target_test | 0.0035 | +0.0015 within noise | −0.0033 within noise | −0.0030 within noise |
-| test | 0.0045 | **+0.0188** above noise | −0.0120 worse | −0.0082 worse |
+| Split | baseline sd | BatchNorm (baseline → bn_only) | CORAL loss (bn_only → coral) | DANN loss (bn_only → dann) | CDAN loss (bn_only → cdan) |
+|---|---|---|---|---|---|
+| source_val | 0.0039 | **+0.0091** above noise | −0.0041 worse | −0.0077 worse | **−0.0297** worse |
+| target_test | 0.0035 | +0.0015 within noise | −0.0033 within noise | −0.0030 within noise | **−0.0283** worse |
+| test | 0.0045 | **+0.0188** above noise | −0.0121 worse | −0.0082 worse | **−0.0273** worse |
 
 On `source_val` and `test` the separation is complete, not just a difference of means — every
 `bn_only` seed beats every `baseline` seed.
 
-### 8.3 Domain adaptation on DINOv2 — seed 3 only
+CDAN is below the plain baseline on all three splits, and on `test` the gap is 1.9x the
+baseline's sd. It is the worst method on this backbone.
 
-All four rows are seed 3, so this is a like-for-like comparison. σ is the DINOv2 ft2 baseline's
-own 3-seed spread.
+### 8.3 Domain adaptation on DINOv2 — mean ± std over 3 seeds
+
+σ is the DINOv2 ft2 baseline's own spread on that split.
 
 | Method | source_val | target_test | test |
 |---|---|---|---|
-| baseline | 0.7606 | 0.5519 | 0.3291 |
-| CORAL | 0.7565 (−0.9σ) | 0.5407 (**−2.2σ**) | 0.3370 (+0.5σ) |
-| DANN | 0.7484 (**−2.7σ**) | 0.5482 (−0.7σ) | 0.2873 (**−2.8σ**) |
-| CDAN | 0.7460 (**−3.2σ**) | 0.5034 (**−9.5σ**) | 0.3171 (−0.8σ) |
+| baseline | 0.7553 ± 0.0046 | **0.5572** ± 0.0051 | **0.3323** ± 0.0151 |
+| CORAL | **0.7590** ± 0.0040 (+0.8σ) | 0.5361 ± 0.0138 (**−4.1σ**) | 0.3236 ± 0.0163 (−0.6σ) |
+| DANN | 0.7471 ± 0.0012 (−1.8σ) | 0.5471 ± 0.0059 (**−2.0σ**) | 0.2933 ± 0.0052 (**−2.6σ**) |
+| CDAN | 0.7476 ± 0.0023 (−1.7σ) | 0.4980 ± 0.0050 (**−11.6σ**) | 0.3130 ± 0.0086 (−1.3σ) |
 
-No method beat the baseline anywhere. CDAN — the method designed for differing class
-conditionals — was the worst. This replicates the ResNet result on a completely different
-backbone, which makes the finding much stronger than a single-backbone result would be.
+No method beat the baseline on either domain-shifted split. CORAL edges past it on `source_val`,
+which is the split that does not matter. CDAN — the method designed for differing class
+conditionals — is again the worst on `target_test`. This replicates the ResNet result on a
+completely different backbone with no BatchNorm confound, which makes the finding much stronger
+than a single-backbone result would be.
+
+**There is no `bn_only` row here on purpose.** A ViT normalises with LayerNorm, which keeps no
+running statistics, so `bn_only` is a *no-op* on DINOv2 — it forwards target batches and returns
+loss 0, leaving the model identical to the baseline apart from the random-number stream. We ran
+one before noticing (`bn_only_dinov2_ft2_aug`, caribbean 0.3778, 1 seed) and it is excluded from
+every table. See analysis.md 7.4.
+
+**Two single-seed results that seeding killed.** When this table was seed 3 only, CORAL read
+0.3370 on caribbean (above the baseline) and a CDAN run at 5x lambda read 0.3498 (the best DA
+number we had). With three seeds both are below the baseline. This is the cheapest demonstration
+in the project of why single seeds were not enough.
 
 ### 8.4 Domain gap — is it region or hazard?
 
@@ -425,7 +485,9 @@ The aggregate gap, for reference:
 
 **But these averages hide what is actually going on.** `scripts/per_event.py` scores
 `target_test` separately for its two events — `tuscaloosa-tornado` (different state, same
-hazard) and `hurricane-michael` (different state, different hazard). With `source_val` and the
+hazard) and `hurricane-michael` (different state, different hazard). Re-run that script after
+adding runs; the numbers below are from the baseline and DINOv2 ft2 means, which have not
+changed. With `source_val` and the
 caribbean `test` split that gives a near-factorial design. Every cell except `source_val` is
 out-of-domain for the baseline, which never sees target images.
 
@@ -462,19 +524,43 @@ hazard inside the US, −0.229 for changing country at fixed hazard.
 DINOv2's whole +0.116 on caribbean is geographic robustness; on the hazard axis it is slightly
 *worse* than ResNet.
 
-**4. Nothing improved the hurricane event.** Across every method and both backbones the best
-score on `michael` is 0.4462 against the baseline's 0.4457 — a difference of +0.0005.
+**4. Nothing improved the hurricane event.** Across every 3-seed configuration on both backbones
+the best score on `michael` is 0.4462 against the baseline's 0.4457 — a difference of +0.0005.
+One single-seed run (`coral_r34_lam200`) reaches 0.4559, but it is unreplicated and is worse than
+default CORAL on caribbean; see analysis.md 10.2.
 
-**5. Alignment helps where there is no shift and hurts where there is.** On DINOv2, split by
-event:
+**5. Everything that helped made the hazard gap wider.** The tornado−hurricane difference inside
+`target_test`:
+
+| configuration | gap | vs the baseline's gap |
+|---|---|---|
+| baseline_frozen_r34 *(worst model)* | +0.2474 | −0.0198 |
+| baseline | +0.2672 | — |
+| baseline + aug | +0.3018 | **+0.0346** |
+| DINOv2 ft2 | +0.3246 | **+0.0574** |
+| DINOv2 ft2 + aug *(best model)* | +0.3420 | **+0.0748** |
+
+Monotone in how good the configuration is. Every improvement lands on the tornado event and none
+reaches the hurricane event, so the better the model the more lopsided it is — they are all
+solving the same part of the problem.
+
+**6. Alignment lands above the baseline where there is no shift and below it where there is.** On
+DINOv2, 3 seeds, sd against the baseline's own per-event spread:
 
 | method | tuscaloosa (small shift) | michael (large shift) |
 |---|---|---|
-| CORAL | +0.0086 | −0.0129 |
-| DANN | +0.0028 | −0.0031 |
-| CDAN | +0.0089 | −0.0455 |
+| CORAL | +0.0023 (0.5 sd) | −0.0142 (1.5 sd) |
+| DANN | +0.0089 (1.9 sd) | −0.0042 (0.5 sd) |
+| CDAN | +0.0031 (0.7 sd) | **−0.0489 (5.3 sd)** |
 
-Two opposite effects averaging out is why the aggregate DA numbers looked like flat noise.
+All three up on tuscaloosa and all three down on michael, but only CDAN's michael loss clears the
+noise band. Two opposite effects averaging out is why the aggregate DA numbers looked like flat
+noise.
+
+**7. Augmentation has opposite signs on the two events too.** `baseline_aug` gains +0.0219 on
+tuscaloosa and loses −0.0128 on michael; on DINOv2 it is flat on tuscaloosa and loses −0.0189 on
+michael. That is why 8.7's aggregate `target_test` column looks like noise on ResNet and is
+reliably negative on DINOv2.
 
 **Caveats.** `hurricane-matthew` is the only non-US wind event in xBD, so the −0.229 geographic
 effect rests on one event. "Geography, large" bundles country, building materials, building
@@ -484,29 +570,51 @@ wind data: us-central hurricane and caribbean tornado.
 
 ### 8.5 The caribbean failure
 
-Predicted class shares against the truth, on `test` (22,617 buildings), ResNet-34:
+Predicted class shares against the truth, on `test` (22,617 buildings):
 
-| Class | Actual | Baseline | CORAL | DANN |
-|---|---|---|---|---|
-| no-damage | 17.9 % | 27.1 % | 18.8 % | 18.0 % |
-| minor-damage | **54.5 %** | **5.3 %** | 5.3 % | 5.6 % |
-| major-damage | 12.0 % | 3.6 % | 7.6 % | 8.6 % |
-| destroyed | **15.6 %** | **64.0 %** | 68.4 % | 67.8 % |
+| Class | Actual | baseline | coral_aug | dann_aug | bn_only_aug | finetune_unsharp |
+|---|---|---|---|---|---|---|
+| no-damage | 17.9 % | 27.1 % | 18.0 % | 23.0 % | 20.0 % | 20.6 % |
+| minor-damage | **54.5 %** | **5.3 %** | 6.4 % | 8.8 % | 9.5 % | **19.2 %** |
+| major-damage | 12.0 % | 3.6 % | 11.7 % | 14.9 % | 19.7 % | 11.2 % |
+| destroyed | **15.6 %** | **64.0 %** | 63.9 % | 53.3 % | 50.8 % | 49.0 % |
 
-The model calls two-thirds of the island destroyed when a sixth of it is, and almost never
-predicts minor-damage when it is the majority class. Of the 15,570 buildings every method gets
-wrong, **10,844 are minor-damage** — 88 % of all minor-damage buildings in the split.
+The baseline calls two-thirds of the island destroyed when a sixth of it is, and almost never
+predicts minor-damage when it is the majority class. Every configuration under-predicts
+minor-damage by at least 3x. The closest is `finetune_unsharp` at 19.2 %, and it is the only run
+that has seen target labels — the target's class balance is not learnable from unlabelled images.
+
+**Per-class F1 on caribbean, 3 seeds:**
+
+| Configuration | no-damage | minor | major | destroyed | macro |
+|---|---|---|---|---|---|
+| baseline | 0.303 | **0.115** | 0.106 | 0.344 | 0.217 |
+| bn_only_aug | 0.354 | 0.220 | 0.239 | 0.400 | 0.303 |
+| finetune_unsharp *(uses target labels)* | 0.326 | **0.323** | 0.203 | 0.377 | 0.307 |
+| baseline_dinov2_ft2_aug | **0.370** | 0.271 | **0.252** | **0.525** | **0.354** |
+
+Of the 6,326 buildings that **every one of the 33 configurations** gets wrong, **5,315 are
+minor-damage** — 84 % of that set.
 
 ### 8.6 Error overlap on `test` — the gains are churn
 
-| Method | correct | accuracy | fixed | broken | net |
-|---|---|---|---|---|---|
-| Baseline | 5,575 | 0.2465 | — | — | — |
-| CORAL | 5,707 | 0.2523 | 1,042 | 910 | +132 |
-| DANN | 5,686 | 0.2514 | 1,013 | 902 | +111 |
+One run per configuration (best seed on `target_test`), same 22,617 buildings:
 
-Every method wrong: 15,570 (68.8 %). Every method right: 4,377 (19.4 %). A net of +132 after
-fixing 1,042 and breaking 910 is churn, not adaptation.
+| Configuration | correct | accuracy | fixed | broken | net |
+|---|---|---|---|---|---|
+| baseline | 5,575 | 0.2465 | — | — | — |
+| CORAL | 5,707 | 0.2523 | 1,042 | 910 | **+132** |
+| DANN | 5,686 | 0.2514 | 1,013 | 902 | **+111** |
+| CDAN | 5,107 | 0.2258 | 907 | 1,375 | **−468** |
+| baseline_aug | 7,159 | 0.3165 | 2,437 | 853 | +1,584 |
+| finetune_unsharp | 7,586 | 0.3354 | 3,926 | **1,915** | +2,011 |
+| coral_dinov2_ft2_aug | 8,238 | 0.3642 | 3,954 | 1,291 | **+2,663** |
+
+Every configuration wrong: 6,326 (28.0 %). Every configuration right: 1,104 (4.9 %).
+
+CORAL's +132 after fixing 1,042 and breaking 910 is a 1.15:1 ratio — churn, not adaptation. CDAN
+is actively negative. Compare `baseline_aug` at 2.9:1 and `coral_dinov2_ft2_aug` at 3.1:1, which
+are real changes to what the model gets right.
 
 ### 8.7 Augmentation
 
@@ -515,43 +623,91 @@ augmentation (brightness/contrast, hue/saturation/value, gamma, blur, noise, coa
 **one shared random draw for the pre/post pair**, so the two crops stay aligned. See analysis.md
 4.3 for the settings and 10.12 for the full result.
 
-All augmented runs are **seed 3 only**. The sd columns are the matching 3-seed baselines'.
+All cells are **3 seeds**. The sd columns are the matching un-augmented baseline's own spread.
 
-**Effect of augmentation, seed 3 vs seed 3:**
+**Effect of augmentation (augmented − un-augmented), same method:**
 
 | method | source_val | target_test | test (caribbean) |
 |---|---|---|---|
-| ResNet baseline | +0.0083 | +0.0076 | **+0.0862** (19 sd) |
-| ResNet bn_only | −0.0111 | −0.0078 | **+0.0772** (10 sd) |
-| ResNet CORAL | −0.0057 | +0.0084 | **+0.0511** (5 sd) |
-| ResNet DANN | −0.0142 | +0.0015 | **+0.0701** (8 sd) |
-| DINOv2 baseline | −0.0091 | −0.0077 | **+0.0430** (3 sd) |
+| ResNet baseline | +0.0068 | +0.0046 | **+0.0825** (18.3 sd) |
+| ResNet bn_only | −0.0105 | −0.0042 | **+0.0676** (15.0 sd) |
+| ResNet CORAL | −0.0041 | +0.0039 | **+0.0507** (11.3 sd) |
+| ResNet DANN | −0.0102 | +0.0017 | **+0.0638** (14.2 sd) |
+| ResNet CDAN | +0.0001 | +0.0139 | **+0.0586** (13.0 sd) |
+| DINOv2 baseline | −0.0055 | −0.0105 | +0.0222 (1.5 sd) |
+| DINOv2 CORAL | −0.0090 | +0.0001 | +0.0313 (2.1 sd) |
+| DINOv2 DANN | +0.0064 | +0.0068 | +0.0122 (0.8 sd) |
+| DINOv2 CDAN | −0.0037 | +0.0014 | +0.0175 (1.2 sd) |
 
-It moves the **caribbean split only**. `source_val` and `target_test` shift by about ±0.01,
-inside or barely at the noise floor. That is what photometric augmentation should do: caribbean
-is the split with the largest appearance shift, and where appearance barely differs it buys
-nothing.
+**On ResNet-34 it is the second-largest effect in the project; on DINOv2 it is noise.** Every
+ResNet row gains 11–18 seed-widths on caribbean; every DINOv2 row is at or below 2.1 sd.
 
-**Ranked on caribbean, each against its own augmented baseline:**
+Caribbean is the split with the largest appearance shift, and photometric augmentation buys
+robustness to appearance — but DINOv2 already has that robustness (its whole +0.116 is the
+large-scale-geography axis). So **augmentation and the backbone are two routes to the same fix**,
+and the second adds little after the first: ResNet+aug 0.2993, DINOv2 no aug 0.3323, DINOv2+aug
+0.3545.
+
+*(An earlier version of this file had every augmented run at seed 3 and read the DINOv2 gain as
++0.0430 at 3 sd, i.e. real. With all three seeds it is +0.0222 at 1.5 sd.)*
+
+**Ranked on caribbean, 3 seeds, each against its own augmented baseline:**
 
 | ResNet-34 | test | vs base | | DINOv2 ft2 | test | vs base |
 |---|---|---|---|---|---|---|
-| bn_only_aug | 0.3051 | +0.0046 | | bn_only_aug | **0.3778** | +0.0057 |
-| baseline_aug | 0.3005 | — | | baseline_aug | 0.3721 | — |
-| dann_aug | 0.2892 | −0.0113 | | coral_aug | 0.3497 | −0.0224 |
-| coral_aug | 0.2694 | −0.0311 | | cdan_aug | 0.3184 | −0.0537 |
-| cdan_aug | 0.2581 | −0.0424 | | dann_aug | 0.2975 | −0.0746 |
+| bn_only_aug | **0.3032** ± 0.0019 | +0.0039 | | coral_aug | **0.3549** ± 0.0081 | +0.0004 |
+| baseline_aug | 0.2993 ± 0.0115 | — | | baseline_aug | 0.3545 ± 0.0153 | — |
+| dann_aug | 0.2912 ± 0.0040 | −0.0081 | | cdan_aug | 0.3305 ± 0.0139 | −0.0240 |
+| coral_aug | 0.2742 ± 0.0072 | −0.0251 | | dann_aug | 0.3055 ± 0.0077 | −0.0490 |
+| cdan_aug | 0.2669 ± 0.0092 | −0.0324 | | | | |
 
-Plain baseline + augmentation tops both backbones. Every alignment method makes it worse, and
-the only thing that edges past the baseline is `bn_only`, by an amount inside the noise. This is
-the same ordering as the un-augmented results, so augmentation did not change the conclusion
-about DA — it raised the floor underneath it.
+Plain baseline + augmentation tops both backbones, tied with `bn_only` on ResNet and with CORAL
+on DINOv2. Every other alignment method makes it worse. Same ordering as the un-augmented
+results, so augmentation did not change the conclusion about DA — it raised the floor underneath
+it.
 
-**Caveat.** One seed. The ResNet caribbean effect is 19x the baseline's seed-to-seed spread, so
-it is safe. The DINOv2 one is about 3x and carries the "new best result" claim, so seeds 1 and
-14 are an open item before that goes in the report.
+**The best caribbean score is 0.355**, a tie between `coral_dinov2_ft2_aug` (0.3549 ± 0.0081) and
+`baseline_dinov2_ft2_aug` (0.3545 ± 0.0153). A 0.0004 difference means CORAL contributed
+nothing.
 
-### 8.8 Timing
+### 8.8 Paper 2's method, reproduced
+
+Paper 2's "domain adaptation" is **supervised fine-tuning on labelled target data**, so it is not
+an unsupervised result. We reproduced it as a two-stage pipeline (`scripts/run_paper2.sh`) to see
+how our label-free runs compare. 3 seeds each.
+
+| Stage | Run | source_val | target_test | test (caribbean) |
+|---|---|---|---|---|
+| — | our baseline | 0.7116 ± 0.0039 | 0.5335 ± 0.0035 | 0.2168 ± 0.0045 |
+| 1 | `src_unsharp` — unsharp preprocessing only | 0.7108 ± 0.0046 | 0.5272 ± 0.0066 | 0.2220 ± 0.0024 |
+| 2 | `finetune_unsharp` — + target fine-tune | 0.6625 ± 0.0077 | 0.5036 ± 0.0056 | **0.3073** ± 0.0115 |
+
+- **The unsharp preprocessing contributes nothing**: +0.0052 on caribbean, 1.2 sd. The paper's own
+  margin for it was +0.0036 from single runs, so we agree on the size — it is just that at that
+  size it is noise, and we have the seeds to say so.
+- **The whole gain is the target labels**: +0.0853 from stage 1 to stage 2, 7.4x the fine-tuned
+  run's own spread.
+- **It pays for it elsewhere**: the lowest `source_val` of any fine-tuned run, and −0.030 on
+  `target_test` against our baseline. It also selects its checkpoint on `target_val`, so its model
+  selection uses target labels too.
+
+**Our best label-free configuration beats it:**
+
+| | caribbean | uses target labels |
+|---|---|---|
+| paper 2, reproduced | 0.3073 ± 0.0115 | **yes**, training *and* checkpoint selection |
+| `baseline_dinov2_ft2_aug` | **0.3545** ± 0.0153 | no |
+| `coral_dinov2_ft2_aug` | **0.3549** ± 0.0081 | no |
+
++0.047, which is 4.1 of the paper method's own seed spread. A better representation plus
+photometric augmentation, with no target labels at all, beats unsharp preprocessing plus
+supervised target fine-tuning.
+
+**Where the paper method genuinely wins:** minor-damage F1 of 0.323, the best of anything we
+trained (8.5). Target labels are how you learn the target's class balance, and nothing
+unsupervised recovered it.
+
+### 8.9 Timing
 
 25 epochs on an Apple Silicon Mac (MPS), batch 128:
 
@@ -569,26 +725,37 @@ it is safe. The DINOv2 one is about 3x and carries the "new best result" claim, 
 ## 9. Status
 
 **Done**: subset creation, crops and splits, Dataset, five algorithms, two backbones, training
-loop with checkpoints and resume, evaluation with per-building predictions, the 12-run ResNet
-grid, 6 DINOv2 backbone runs, DINOv2 DA runs, CDAN, the high-lambda runs, photometric
-augmentation and the 10-run augmented grid, the frozen-feature probe study, the mechanism
-diagnosis and checkpoint-selection control (analysis.md 10.13-10.14), aggregation and
-monitoring scripts,
-analysis notebook.
+loop with checkpoints and resume, evaluation with per-building predictions, the ResNet grid,
+DINOv2 backbone runs, DINOv2 DA runs, CDAN, the high-lambda runs, photometric augmentation,
+**3 seeds for every configuration in the main tables (78 runs, 33 groups)**, the frozen-feature
+probe study on the final checkpoints, the mechanism diagnosis and checkpoint-selection control
+(analysis.md 10.13-10.14), the **strong-discriminator study** (10.13a), the **paper-2
+reproduction** (8.8), aggregation and monitoring scripts, the experiment register, analysis
+notebook.
+
+Three earlier open items are now closed, and two of them changed a conclusion:
+
+- Seeding the augmented runs showed the DINOv2 augmentation gain is noise, not +0.043 (8.7).
+- Seeding the DINOv2 DA runs removed the two cells that looked like wins (8.3).
+- The stronger discriminator aligned the features much better and still did not improve
+  caribbean, which moves the explanation from "we never aligned them" to the label-shift ceiling
+  (analysis.md 10.13a).
 
 **Open**, in order of value per hour:
 
-- [ ] **Seeds 1 and 14 for the augmented runs** (~6.75 h). Everything in 8.7 is seed 3. The
-      DINOv2 caribbean gain is ~3 sd and carries the headline, so it needs error bars.
-      `SEEDS="1 14" bash scripts/run.sh aug_baselines`
+- [ ] **Prior correction at inference.** Add `log(pi_target) - log(pi_source)` to the logits and
+      re-score. No training, runs on the existing `predictions_*.csv`. Directly attacks the
+      miscalibration in 8.5, which is the one thing nothing else fixed.
 - [ ] **Seed ensemble.** Average the softmax of the three DINOv2 ft2 seeds. No training —
       the `predictions_*.csv` are already on disk. This is what the xView2 winners did.
-- [ ] **Prior correction at inference.** Add `log(pi_target) - log(pi_source)` to the logits and
-      re-score. No training. Directly attacks the miscalibration in 8.5.
-- [ ] **A stronger discriminator for DANN/CDAN.** Now justified by measurement, not a hunch:
-      analysis.md 10.13 shows the current one sits at chance while a probe separates the same
-      features at 0.73. Raising lambda is **not** the fix — the term is already 60-65 % of the loss.
-- [ ] **DINOv2 at 224 on Colab.** We run at 126 (81 patch tokens); DINOv2 was trained at 224
-      (256 tokens). The biggest untried lever, but it needs a GPU.
+- [ ] **Seeds for the `discC` runs.** Four single-seed runs currently carry the strongest argument
+      in the project (analysis.md 10.13a). Two more seeds on `dann_dinov2_ft2_aug_discC` would
+      make it solid.
 - [ ] Add `test` to `eval.track_splits` so the caribbean curve is recoverable per epoch; right
-      now only `target_test` is logged every epoch.
+      now only `target_test` is logged every epoch. Cheap, but needs a re-run to be useful.
+- [ ] **DINOv2 at 224 on Colab.** We run at 126 (81 patch tokens); DINOv2 was trained at 224
+      (256 tokens). The biggest untried lever, but it needs a GPU. Our DINOv2 numbers are a lower
+      bound until then.
+- [ ] A milder photometric setting (`WITH_AUG=mild`): `CoarseDropout` at p=0.2 can erase the roof
+      damage that carries the label on a 64 px crop.
+- [ ] Optional ablations: `fusion=concat`, `class_weights=sqrt`, `vit_pool=cls`.

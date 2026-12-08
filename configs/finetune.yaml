@@ -1,0 +1,23 @@
+# arXiv 2603.14694 (Mouradi & Kshirsagar), their "supervised DA", as it ports here.
+#
+# Two stages, not one. Stage 1 is an ordinary source run (configs/baseline.yaml).
+# Stage 2 loads those weights and trains on the LABELLED target only:
+#
+#   python -m src.train --config configs/baseline.yaml --set run.group=src_for_ft
+#   python -m src.train --config configs/finetune.yaml --set \
+#       run.group=finetune model.init_from=runs/src_for_ft/seed3_*/best.pt
+#
+# This differs from configs/oracle.yaml, which trains on source+target JOINTLY in one
+# run. Both use the target labels; only this one matches the paper's procedure.
+#
+# The epoch is picked on target_val, a group-disjoint 15% of target_train held out by
+# image. target_test is never used for selection.
+_base_: base.yaml
+
+method:
+  name: finetune
+
+eval:
+  select_on: target_val
+  splits: [source_val, target_val, target_test, test]
+  track_splits: [target_test]

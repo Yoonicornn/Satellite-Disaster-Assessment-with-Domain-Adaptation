@@ -10,5 +10,7 @@ method:
   name: cdan
   lambda_max: 1.0             # value the ramp approaches
   gamma: 10.0                 # steepness of the ramp (paper value)
-  hidden: 256                 # discriminator: (bottleneck * 4) -> hidden -> hidden -> 2
+  hidden: 256   # discriminator width, input is bottleneck * 4
+  layers: 2     # hidden layers
+  dropout: null # null = model.dropout (0.3)
   entropy: false              # true = CDAN+E

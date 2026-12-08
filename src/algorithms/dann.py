@@ -49,17 +49,24 @@ def dann_lambda(progress, gamma=10.0, lambda_max=1.0):
 
 
 # ----------------------------------------------------------------------------- discriminator
+def _mlp(in_dim, hidden, layers, dropout, out_dim=2):
+    """in_dim -> (hidden, ReLU, Dropout) x layers -> out_dim."""
+    mods, d = [], in_dim
+    for _ in range(layers):
+        mods += [nn.Linear(d, hidden), nn.ReLU(inplace=True)]
+        if dropout > 0:
+            mods.append(nn.Dropout(dropout))
+        d = hidden
+    mods.append(nn.Linear(d, out_dim))
+    return nn.Sequential(*mods)
+
+
 class DomainDiscriminator(nn.Module):
     """Says whether z came from the source (0) or the target (1)."""
 
-    def __init__(self, in_dim=512, hidden=256, dropout=0.3):
+    def __init__(self, in_dim=512, hidden=256, dropout=0.3, layers=1):
         super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden),
-            nn.ReLU(inplace=True),
-            nn.Dropout(dropout),
-            nn.Linear(hidden, 2),
-        )
+        self.net = _mlp(in_dim, hidden, layers, dropout)
 
     def forward(self, z, lambd=1.0):
         return self.net(grad_reverse(z, lambd))
@@ -71,10 +78,12 @@ class Dann(Algorithm):
     uses_target = True
 
     def build(self, model):
+        drop = self.cfg.method.dropout
         self.modules["discriminator"] = DomainDiscriminator(
             in_dim=self.cfg.model.bottleneck,
             hidden=self.cfg.method.hidden,
-            dropout=self.cfg.model.dropout,
+            dropout=self.cfg.model.dropout if drop is None else drop,
+            layers=self.cfg.method.layers,
         )
         return self.modules
 

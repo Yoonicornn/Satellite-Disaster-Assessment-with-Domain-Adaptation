@@ -18,6 +18,7 @@ from .dann import Dann, DomainDiscriminator, dann_lambda, grad_reverse
 REGISTRY = {
     "baseline": SourceOnly,
     "oracle": SourceOnly,
+    "finetune": SourceOnly,
     "bn_only": BatchNormOnly,
     "coral": Coral,
     "dann": Dann,

@@ -118,7 +118,8 @@ def build_optimizer(cfg, model, algo):
     groups = model.param_groups(cfg.optim.lr, cfg.optim.backbone_lr)
     extra = algo.parameters()
     if extra:
-        groups.append({"params": extra, "lr": cfg.optim.lr, "name": algo.name})
+        disc_lr = cfg.optim.disc_lr if cfg.optim.disc_lr is not None else cfg.optim.lr
+        groups.append({"params": extra, "lr": disc_lr, "name": algo.name})
     if cfg.optim.name == "adamw":
         opt = torch.optim.AdamW(groups, weight_decay=cfg.optim.weight_decay)
     else:
@@ -320,7 +321,10 @@ def main():
 
     # ---------------- data
     aug = AugConfig(**cfg.data.aug.model_dump())
-    ds = make_datasets(cfg.data.crops_dir, cfg.method.name, max_black=cfg.data.max_black, aug=aug)
+    ds = make_datasets(cfg.data.crops_dir, cfg.method.name, max_black=cfg.data.max_black,
+                       aug=aug, unsharp=cfg.data.unsharp,
+                       unsharp_sigma=cfg.data.unsharp_sigma,
+                       finetune_val_frac=cfg.data.finetune_val_frac)
     loaders = make_loaders(ds, batch_size=cfg.data.batch_size, workers=cfg.data.workers,
                            seed=cfg.run.seed)
     weights = class_weights(ds["train_labels"], cfg.loss.class_weights).to(device)
@@ -330,6 +334,15 @@ def main():
 
     # ---------------- model and method
     model = build_model(cfg).to(device)
+    if cfg.model.init_from:                       # sequential fine-tuning
+        src_ck = Path(cfg.model.init_from)
+        if not src_ck.exists():
+            raise SystemExit(f"model.init_from not found: {src_ck}")
+        sd = torch.load(src_ck, map_location=device, weights_only=False)["model"]
+        missing, unexpected = model.load_state_dict(sd, strict=False)
+        print(f"init     : {src_ck}")
+        if missing or unexpected:
+            print(f"           {len(missing)} missing, {len(unexpected)} unexpected keys")
     algo = make_algorithm(cfg)
     algo.build(model)
     algo.to(device)

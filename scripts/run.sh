@@ -172,6 +172,57 @@ case "$EXP" in
       "cdan_r34_lmax${CDAN_MOD}|cdan|method.lambda_max=${CDAN_MOD}|50"
     ) ;;
 
+  # Stronger discriminator (config C), on top of the augmentation set, so these are
+  # directly comparable to dann_aug / cdan_aug - the runs 10.13 diagnosed.
+  #   dropout 0.3 -> 0.0, disc lr 2e-4 -> 2e-3, 256x1 -> 1024x3 hidden
+  # Lambda is deliberately UNCHANGED: 10.13 shows the domain term is already 60-65% of the
+  # loss, so the problem is gradient quality, not weight.
+  # Watch train/domain_acc: it should climb from ~0.54 toward the offline probe's ~0.72.
+  disc_strong)
+    DEFAULT_SEEDS="3"
+    DISC_C="method.dropout=0.0 optim.disc_lr=2e-3 method.hidden=1024 method.layers=3"
+    JOBS=(
+      "dann_aug_discC|dann|$AUG $DISC_C|50"
+      "cdan_aug_discC|cdan|$AUG $DISC_C|52"
+      "dann_dinov2_ft2_aug_discC|dann|$DINOV2 $AUG $DISC_C|156"
+      "cdan_dinov2_ft2_aug_discC|cdan|$DINOV2 $AUG $DISC_C|154"
+    ) ;;
+
+  disc_strong_r34)
+    DEFAULT_SEEDS="3"
+    DISC_C="method.dropout=0.0 optim.disc_lr=2e-3 method.hidden=1024 method.layers=3"
+    JOBS=(
+      "dann_aug_discC|dann|$AUG $DISC_C|50"
+      "cdan_aug_discC|cdan|$AUG $DISC_C|52"
+    ) ;;
+
+  # The best configuration of arXiv 2603.14694 (Mouradi & Kshirsagar), as far as it
+  # ports to our setup: unsharp-masked RGB + SUPERVISED domain adaptation.
+  #   their "DA" = fine-tuning on LABELLED target data, which is our `oracle` config
+  #   their preprocessing = unsharp mask, deterministic, on train and eval
+  # Not ported: the two-stage localise-then-classify pipeline and the 12-model xView2
+  # ensemble. We do building-crop classification, so those are out of scope, and our
+  # numbers are not comparable to their 0.5552 either way.
+  # oracle READS THE TARGET LABELS. It is a ceiling, never a row in the UDA table.
+  paper2)
+    DEFAULT_SEEDS="3"
+    UNSHARP="data.unsharp=1.0 data.unsharp_sigma=1.0"
+    JOBS=(
+      "baseline_unsharp|baseline|$UNSHARP|27"
+      "oracle|oracle||62"
+      "oracle_unsharp|oracle|$UNSHARP|63"
+      "oracle_dinov2_ft2|oracle|$DINOV2|205"
+    ) ;;
+
+  paper2_r34)
+    DEFAULT_SEEDS="3"
+    UNSHARP="data.unsharp=1.0 data.unsharp_sigma=1.0"
+    JOBS=(
+      "baseline_unsharp|baseline|$UNSHARP|27"
+      "oracle|oracle||62"
+      "oracle_unsharp|oracle|$UNSHARP|63"
+    ) ;;
+
   # high alignment strength, no augmentation (what ran earlier this week)
   highlambda)
     DEFAULT_SEEDS="3"
@@ -207,6 +258,10 @@ case "$EXP" in
     echo "  da_default_r34  same, resnet34 only                           ( 3 runs)"
     echo "  lambda_x2       CORAL/DANN/CDAN at x2 default                 ( 6 runs)"
     echo "  lambda_x2_r34   same, resnet34 only                           ( 3 runs)"
+    echo "  paper2          arXiv 2603.14694 best: unsharp + supervised DA ( 4 runs)"
+    echo "  paper2_r34      same, resnet34 only                           ( 3 runs)"
+    echo "  disc_strong     DANN/CDAN, strong discriminator + aug         ( 4 runs)"
+    echo "  disc_strong_r34 same, resnet34 only                           ( 2 runs)"
     echo "  highlambda      CORAL/DANN/CDAN at x5 default                 ( 6 runs)"
     echo "  grid            original grid, paper defaults, 3 seeds        (15 runs)"
     echo

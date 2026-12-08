@@ -7,4 +7,6 @@ method:
   name: dann
   lambda_max: 1.0 # value the ramp approaches
   gamma: 10.0 # steepness of the ramp (paper value)
-  hidden: 256 # discriminator: 512 -> hidden -> 2
+  hidden: 256   # discriminator width
+  layers: 1     # hidden layers; 1 = the paper's
+  dropout: null # null = model.dropout (0.3). Lower it to strengthen the discriminator
