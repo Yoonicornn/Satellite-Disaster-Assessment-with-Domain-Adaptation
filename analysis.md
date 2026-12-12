@@ -1187,9 +1187,11 @@ distributions.
 
 The `discC` runs give DANN and CDAN a wider discriminator. This was the main open item out of
 10.13, and the result is the most direct evidence in the project for the label-shift argument in
-section 11. **One seed each**, so read the direction, not the magnitude.
+section 11. **The two ResNet-34 cells are 3 seeds; the two DINOv2 cells are still one seed each**
+— on the DINOv2 rows read the direction, not the magnitude.
 
-It worked as alignment. The probe (10.11) drops, substantially on DINOv2:
+It worked as alignment. The probe (10.11) drops, substantially on DINOv2. These are seed-3
+checkpoints on both sides, so they are like-for-like:
 
 | run | probe, default | probe, discC | change |
 |---|---|---|---|
@@ -1204,22 +1206,40 @@ information.
 
 It did not work as adaptation. Caribbean macro-F1:
 
-| run | default | discC | change |
-|---|---|---|---|
-| dann_dinov2_ft2_aug | 0.3055 ± 0.0077 | 0.3211 | +0.0156 |
-| cdan_aug | 0.2669 ± 0.0092 | 0.2693 | +0.0024 |
-| cdan_dinov2_ft2_aug | 0.3305 ± 0.0139 | 0.3234 | −0.0071 |
-| dann_aug | 0.2912 ± 0.0040 | 0.2631 | **−0.0281** |
+| run | default | discC | change | |
+|---|---|---|---|---|
+| dann_aug | 0.2912 ± 0.0040 | 0.2763 ± 0.0143 | −0.0149 | 1.0 sd — noise |
+| cdan_aug | 0.2669 ± 0.0092 | 0.2802 ± 0.0116 | +0.0133 | 1.1 sd — noise |
+| dann_dinov2_ft2_aug | 0.3055 ± 0.0077 | 0.3211 | +0.0156 | *1 seed* |
+| cdan_dinov2_ft2_aug | 0.3305 ± 0.0139 | 0.3234 | −0.0071 | *1 seed* |
 
-Two up, two down, and the two DINOv2 runs move in opposite directions despite both aligning
-better. None of the four reaches the plain augmented baseline on its own backbone (0.2993 ResNet,
-0.3545 DINOv2).
+**On the two cells we seeded, the stronger discriminator changed nothing reliably in either
+direction.** The sd multiples above use the wider of the two spreads in each comparison, which is
+the conservative reading; against the tighter spread DANN would read 3.7 sd, but `dann_aug`'s
+0.0040 is the tightest spread in the whole project and a multiple of it flatters the result.
+Neither discC run reaches the plain augmented baseline (0.2993 ± 0.0115): CDAN is 0.019 below it,
+DANN 0.023 below.
+
+On the un-seeded DINOv2 pair the two runs still move in opposite directions despite both aligning
+better, and neither reaches that backbone's augmented baseline (0.3545) either.
+
+*(Seeding changed this table. At seed 3 alone the DANN cell read 0.2631, a −0.0281 drop that
+looked like the largest single move in the discC set. Its three seeds are 0.2744 / 0.2631 /
+0.2915 — seed 3 was simply the low draw. The CDAN cell went the other way, from +0.0024 to
++0.0133. Neither single-seed value survived, which is the fourth time in this project that a
+one-seed difference reversed or vanished; see 10.4 and 10.12 for the others.)*
 
 **This is the cleanest statement the project can make.** We cut the domain separability of the
 features almost to its floor and the unseen-region score did not improve. The failure is therefore
 *not* "we never managed to align the features" — on DINOv2 we did. Under this much label shift,
 aligning them is not the thing that helps. That is Zhao's bound as a measurement rather than a
 citation, and it is worth more in the report than the bound itself.
+
+Seeding made this claim stronger, not weaker. With one seed the ResNet half looked like one small
+gain and one large loss, which invites "so it is noisy, you cannot tell". With three seeds both
+cells sit inside their own run-to-run spread and both stay below the plain augmented baseline.
+"More discriminator capacity produced no reliable change" is a cleaner finding than two
+contradictory single runs, and it is the one a reader will press on.
 
 For the report this is the strongest version of the negative result: not "DA did not help", but
 *the adversarial methods failed because the discriminator sat at chance while an offline probe
@@ -1526,9 +1546,10 @@ paper 2's are _geometric_ transforms. We use paper 2's.
     numbers average two opposite effects and look like flat noise as a result.
 15. **Our numbers are not comparable to either paper's**: they do whole-image segmentation
     scored against the xView2 competition metric, we do building-crop classification.
-16. **Every main-table number is 3 seeds; the ablations are 1 seed.** The λ×5, λ=200 and `discC`
-    runs (10.13, 10.13a) are single-seed and must be labelled wherever they appear. Do not put
-    them in the same table as a 3-seed mean without marking them.
+16. **Every main-table number is 3 seeds. Of the ablations, the two ResNet `discC` cells are 3
+    seeds and the rest are 1.** Still single-seed: the six λ×5 / λ=200 runs (10.13) and the two
+    DINOv2 `discC` runs (10.13a). Label them wherever they appear, and do not put a single-seed
+    number in the same table as a 3-seed mean without marking it.
 17. **Do not claim augmentation helped both backbones** (10.12). ResNet +0.083 at 18 sd, DINOv2
     +0.022 at 1.5 sd. The honest version is that augmentation and the backbone are two routes to
     the same fix, so the second one adds little after the first.
@@ -1584,8 +1605,10 @@ paper 2's are _geometric_ transforms. We use paper 2's.
 - [ ] **Add `test` to `eval.track_splits`** so the caribbean curve is logged per epoch. Without
       it 10.14's analysis cannot be repeated on the split where augmentation actually matters.
       Cheap, but it needs a re-run to be useful.
-- [ ] **Seeds for the `discC` runs** (10.13a). Four single-seed runs currently carry the strongest
-      argument in the project. Two more seeds on `dann_dinov2_ft2_aug_discC` would make it solid.
+- [ ] **Seeds for the two DINOv2 `discC` runs** (10.13a). The ResNet pair is now 3 seeds and both
+      cells came back as noise. `dann_dinov2_ft2_aug_discC` is the one still carrying weight — it
+      holds the probe 0.727 → 0.629 drop — and two more seeds would close the argument entirely.
+      ~5 h on this hardware (`SEEDS="1 14" bash scripts/run.sh disc_strong`, DINOv2 half).
 - [ ] DINOv2 at 224 on Colab — the biggest untried lever, needs a GPU. Our 126-px numbers are a
       lower bound.
 - [ ] **CORAL lambda check on DINOv2** — `lambda_weight: 40` was tuned on different features. Low

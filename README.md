@@ -47,8 +47,10 @@ DANN/CDAN discriminator sits at chance (domain loss 0.67-0.69 against ln 2 = 0.6
 offline probe separates the same features at 0.70-0.75, so the discriminator is too weak and the
 features are not aligned. Then we gave it a wider discriminator: alignment improved a lot (probe
 0.727 -> 0.629, within 0.05 of the floor it cannot cross) and **caribbean still did not reliably
-improve**. So the optimisation failure was real but it was not the thing holding the methods
-back — the label-shift ceiling is. analysis.md 10.13 and 10.13a have the numbers.
+improve** — on the two cells we ran at 3 seeds the change was −0.015 and +0.013, both inside
+their own run-to-run spread, and both stayed below the plain augmented baseline. So the
+optimisation failure was real but it was not the thing holding the methods back — the label-shift
+ceiling is. analysis.md 10.13 and 10.13a have the numbers.
 
 The representation and the input distribution mattered. The alignment objectives did not.
 
@@ -236,25 +238,33 @@ bash scripts/run.sh aug_all --plan        # print the plan and the time estimate
 nohup caffeinate -i bash scripts/run.sh aug_all > logs/aug_all.log 2>&1 &
 ```
 
-| preset | what |
-|---|---|
-| `grid` | the original grid, paper-default hyperparameters, 3 seeds |
-| `aug_all` | every method + augmentation, both backbones |
-| `aug_r34` / `aug_dinov2` | one backbone only |
-| `aug_baselines` | baseline + augmentation, all seeds |
-| `highlambda` | CORAL/DANN/CDAN at 5x the default lambda |
-| `da_default` | CORAL/DANN/CDAN at the configs' own lambda |
-| `discC` | DANN/CDAN with a wider discriminator (see analysis.md 10.13a) |
+`bash scripts/run.sh` with no argument lists them all; this is that list.
 
-The paper-2 comparison is a separate script, because stage 2 has to start from stage 1's
-checkpoint and selects on `target_val`:
+| preset | what | runs |
+|---|---|---|
+| `grid` | the original grid, paper defaults, 3 seeds | 15 |
+| `aug_all` | every method + augmentation, both backbones | 10 |
+| `aug_r34` / `aug_dinov2` | same, one backbone only | 5 each |
+| `aug_baselines` | baseline + augmentation, both backbones | 2 × seeds |
+| `aug_strength` | mild vs strong photometric, ResNet baseline | 2 × seeds |
+| `da_default` | CORAL/DANN/CDAN at the configs' defaults | 6 |
+| `da_default_r34` | same, ResNet-34 only | 3 |
+| `lambda_x2` / `lambda_x2_r34` | CORAL/DANN/CDAN at 2x the default lambda | 6 / 3 |
+| `highlambda` | CORAL/DANN/CDAN at 5x the default lambda | 6 |
+| `disc_strong` | DANN/CDAN, strong discriminator + aug (analysis.md 10.13a) | 4 |
+| `disc_strong_r34` | same, ResNet-34 only | 2 |
+| `paper2` / `paper2_r34` | unsharp + supervised target fine-tune (8.8) | 4 / 3 |
+
+The paper-2 comparison also exists as a standalone script, which is what we used, because stage 2
+has to start from stage 1's checkpoint and selects on `target_val`:
 
 ```bash
 SEED=3 nohup caffeinate -i bash scripts/run_paper2.sh > logs/paper2_s3.log 2>&1 &
 ```
 
 It skips any stage that already has a `metrics.json` for that seed, and it sets
-`optim.early_stop=0` explicitly rather than inheriting it.
+`optim.early_stop=0` explicitly rather than inheriting it — which matters, because inheriting it
+is exactly how three runs got silently truncated once (analysis.md 14).
 
 Knobs: `SEEDS="1 3 14"`, `EPOCHS=25`, `EXTRA="key=value"`, `SKIP_DONE=0`, `RESUME=1`,
 `WITH_AUG=1|mild` (adds augmentation to any preset and suffixes the run group so it never
@@ -748,9 +758,9 @@ Three earlier open items are now closed, and two of them changed a conclusion:
       miscalibration in 8.5, which is the one thing nothing else fixed.
 - [ ] **Seed ensemble.** Average the softmax of the three DINOv2 ft2 seeds. No training —
       the `predictions_*.csv` are already on disk. This is what the xView2 winners did.
-- [ ] **Seeds for the `discC` runs.** Four single-seed runs currently carry the strongest argument
-      in the project (analysis.md 10.13a). Two more seeds on `dann_dinov2_ft2_aug_discC` would
-      make it solid.
+- [ ] **Seeds for the two DINOv2 `discC` runs** (analysis.md 10.13a). The ResNet pair is now 3
+      seeds and both came back as noise; `dann_dinov2_ft2_aug_discC` is the one still carrying
+      weight. ~5 h on this hardware.
 - [ ] Add `test` to `eval.track_splits` so the caribbean curve is recoverable per epoch; right
       now only `target_test` is logged every epoch. Cheap, but needs a re-run to be useful.
 - [ ] **DINOv2 at 224 on Colab.** We run at 126 (81 patch tokens); DINOv2 was trained at 224
