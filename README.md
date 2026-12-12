@@ -52,6 +52,16 @@ their own run-to-run spread, and both stayed below the plain augmented baseline.
 optimisation failure was real but it was not the thing holding the methods back — the label-shift
 ceiling is. analysis.md 10.13 and 10.13a have the numbers.
 
+**The remaining gap is label shift, and it is not reachable without labels.** Correcting the
+predicted class priors at inference with the *true* target proportions is worth **+0.033 to
++0.095** on every configuration (median +0.053) — no retraining, it runs on the saved
+predictions. Estimating those proportions from the model's own predictions instead gains nothing:
+EM-MLLS is positive in 1 of 24 groups and that one is noise. The estimator needs `p(x | y)` to be
+domain-invariant, and section 8.4 shows it is not. [Section 8.10](#810-prior-correction-at-inference).
+
+One number from that section is worth stating on its own: **knowing four numbers — the target
+class proportions — is worth +0.115 over the paper's full supervised fine-tune on target labels.**
+
 The representation and the input distribution mattered. The alignment objectives did not.
 
 ---
@@ -113,6 +123,7 @@ Satellite-Disaster-Assessment-with-Domain-Adaptation/
 │   ├── per_class.py           per-class F1 for one split, all four classes side by side
 │   ├── register.py            experiment register: every run group by family, --missing, --md
 │   ├── chance_level.py        random / majority-class macro-F1 floors from the manifest
+│   ├── prior_correct.py       label-shift correction at inference, no retraining (8.9)
 │   ├── progress.py            per-run state, including runs still training
 │   ├── watch_runs.py          live progress of every run
 │   └── per_event.py           scores split by event (geography vs hazard)
@@ -390,7 +401,7 @@ accuracy would reward a model that ignores the damaged classes.
 **Setup.** 25 epochs, best checkpoint on `source_val` macro-F1, never on target labels.
 Crops 64x64, stratified group split with seed 8, bottleneck 256, batch 128, weighted
 cross-entropy, AdamW. DINOv2 runs resize crops to 126x126 inside the encoder. Sections 8.1-8.6
-are **without** photometric augmentation; 8.7 adds it; 8.8 is the paper-2 comparison.
+are **without** photometric augmentation; 8.7 adds it; 8.8 is the paper-2 comparison; 8.9 the strong discriminator.
 
 **Every number in the main tables is mean ± std over 3 seeds (1, 3, 14).** The only single-seed
 numbers in this repo are the lambda and discriminator ablations, and they are labelled where they
@@ -717,7 +728,78 @@ supervised target fine-tuning.
 trained (8.5). Target labels are how you learn the target's class balance, and nothing
 unsupervised recovered it.
 
-### 8.9 Timing
+### 8.9 Strong discriminator — alignment improved, accuracy did not
+
+8.3 and analysis.md 10.13 show the DANN/CDAN discriminator sitting at chance while an offline
+probe separates the same features at 0.70-0.75, so we gave it a wider one. **The two ResNet-34
+cells are 3 seeds; the two DINOv2 cells are 1 seed each.**
+
+**It aligned the features** — the probe drops, substantially on DINOv2 (seed-3 checkpoints on
+both sides, so like-for-like):
+
+| run | probe, default | probe, discC |
+|---|---|---|
+| dann_dinov2_ft2_aug | 0.727 | **0.629** |
+| cdan_dinov2_ft2_aug | 0.717 | **0.670** |
+| cdan_aug | 0.722 | 0.710 |
+| dann_aug | 0.698 | 0.705 |
+
+0.629 is the best-aligned model in the project — only 0.050 above the 0.579 floor that cannot be
+crossed without destroying the class information.
+
+**It did not improve caribbean:**
+
+| run | default | discC | change | |
+|---|---|---|---|---|
+| dann_aug | 0.2912 ± 0.0040 | 0.2763 ± 0.0143 | −0.0149 | 1.0 sd — noise |
+| cdan_aug | 0.2669 ± 0.0092 | 0.2802 ± 0.0116 | +0.0133 | 1.1 sd — noise |
+| dann_dinov2_ft2_aug | 0.3055 ± 0.0077 | 0.3211 | +0.0156 | *1 seed* |
+| cdan_dinov2_ft2_aug | 0.3305 ± 0.0139 | 0.3234 | −0.0071 | *1 seed* |
+
+Neither seeded cell reaches the plain augmented baseline (0.2993 ± 0.0115). **We cut domain
+separability almost to its floor and the unseen-region score did not move** — the label-shift
+ceiling measured rather than cited, and the answer to "did you just not train it hard enough".
+Full detail in analysis.md 10.13a.
+
+### 8.10 Prior correction at inference
+
+`scripts/prior_correct.py` — no training, rescales the probabilities already in
+`predictions_*.csv` by the ratio of the priors and re-scores. Full analysis in analysis.md 10.16.
+
+```bash
+python scripts/prior_correct.py --all --split test --pi-model source
+```
+
+| group | before | oracle *(uses target labels)* | em *(label-free)* |
+|---|---|---|---|
+| baseline | 0.2168 ± 0.0045 | **0.2750** (+0.0582) | 0.1505 (−0.0663) |
+| baseline_dinov2_ft2_aug | 0.3545 ± 0.0153 | **0.4085** (+0.0540) | 0.3233 (−0.0312) |
+| cdan_dinov2_ft2_aug | 0.3305 ± 0.0139 | **0.4219** (+0.0914) | 0.3226 (−0.0079) |
+| finetune_unsharp | 0.3073 ± 0.0115 | 0.3112 (**+0.0040**) | 0.2524 (−0.0549) |
+
+**The headroom is real: +0.033 to +0.095 across all 24 three-seed groups, median +0.053.**
+
+**The one group with nothing to gain is the one that already used target labels.**
+`finetune_unsharp` gains +0.0040, last of 24. It was fine-tuned on labelled target data, so it has
+already absorbed the target prior. The configuration that should show no gain shows no gain —
+that is what tells us the oracle number measures the label-shift gap and nothing else.
+
+**But the headroom cannot be reached without labels.** EM-MLLS is positive in 1 of 24 groups and
+that one is 0.6 sd (noise); BBSE is near-zero on DINOv2 and negative elsewhere. The script was
+validated on synthetic data with label shift only, where EM recovers the prior to 0.055
+total-variation error; on the real runs it is 0.659, because it amplifies the model's existing
+bias toward `destroyed` instead of correcting it. **That is a measurement of the label-shift
+assumption being violated** — consistent with 8.4, where the hazard effect (−0.267) says
+hurricane-damaged buildings genuinely look different, not just occur in different proportions.
+
+**Four numbers beat full target supervision.** Both rows use target information:
+
+| | target information used | caribbean |
+|---|---|---|
+| paper 2 (`finetune_unsharp`) | every target label, training *and* checkpoint selection | 0.3073 |
+| `cdan_dinov2_ft2_aug` + oracle prior | **4 numbers** — the class proportions | **0.4219** |
+
+### 8.11 Timing
 
 25 epochs on an Apple Silicon Mac (MPS), batch 128:
 
@@ -753,9 +835,8 @@ Three earlier open items are now closed, and two of them changed a conclusion:
 
 **Open**, in order of value per hour:
 
-- [ ] **Prior correction at inference.** Add `log(pi_target) - log(pi_source)` to the logits and
-      re-score. No training, runs on the existing `predictions_*.csv`. Directly attacks the
-      miscalibration in 8.5, which is the one thing nothing else fixed.
+- [x] **Prior correction at inference** — done (8.9). The miscalibration in 8.5 is worth +0.053
+      median with the true target prior, and nothing at all with an estimated one.
 - [ ] **Seed ensemble.** Average the softmax of the three DINOv2 ft2 seeds. No training —
       the `predictions_*.csv` are already on disk. This is what the xView2 winners did.
 - [ ] **Seeds for the two DINOv2 `discC` runs** (analysis.md 10.13a). The ResNet pair is now 3

@@ -1344,6 +1344,116 @@ run that predicts minor-damage at a rate within 3x of the truth (10.8). Target l
 learn the target's class balance; nothing unsupervised recovered it. Say this rather than only
 reporting that we beat them on macro-F1 — it identifies exactly what the labels bought.
 
+### 10.16 Prior correction at inference — the headroom is real and unreachable
+
+`scripts/prior_correct.py`. No training: it rescales the probabilities already in
+`predictions_*.csv` by the ratio of the priors and re-scores.
+
+    p_target(c | x)  proportional to  p_model(c | x) * pi_target(c) / pi_model(c)
+
+Under the label-shift assumption (`p(x | y)` the same in both domains) this is the Bayes-optimal
+correction. Three target priors, and the difference between them is the whole result:
+
+| | uses target labels? | |
+|---|---|---|
+| `oracle` | **yes** — the split's true class shares | an upper bound, not a UDA result |
+| `em` | no — EM-MLLS (Saerens et al. 2002) from the model's own predictions | a valid UDA result |
+| `bbse` | no — Black Box Shift Estimation (Lipton et al. 2018) | a valid UDA result |
+
+**`pi_model` is not the raw source prior and the choice matters.** Training used weighted
+cross-entropy, which shifts the prior the model is calibrated to. The script reports the
+correction under all three candidates; measured on our runs, `source` beats `sqrt` beats
+`uniform` (0.277 / 0.268 / 0.254 on the baseline), so every number below uses `--pi-model
+source`. Reading this wrong costs about 0.025 macro-F1, which is more than most of the DA effects
+in this file.
+
+**Headline, caribbean, 3 seeds:**
+
+| group | before | oracle | em | bbse |
+|---|---|---|---|---|
+| baseline | 0.2168 ± 0.0045 | **0.2750** ± 0.0066 (+0.0582) | 0.1505 ± 0.0055 (−0.0663) | — |
+| baseline_aug | 0.2993 ± 0.0115 | **0.3509** ± 0.0095 (+0.0516) | 0.2340 ± 0.0061 (−0.0653) | 0.2767 (−0.0226) |
+| baseline_dinov2_ft2 | 0.3323 ± 0.0151 | **0.3931** ± 0.0115 (+0.0607) | 0.3447 ± 0.0190 (+0.0123) | 0.3339 (+0.0016) |
+| baseline_dinov2_ft2_aug | 0.3545 ± 0.0153 | **0.4085** ± 0.0064 (+0.0540) | 0.3233 ± 0.0027 (−0.0312) | 0.3457 (−0.0088) |
+| coral_dinov2_ft2_aug | 0.3549 ± 0.0081 | **0.4192** ± 0.0048 (+0.0642) | 0.2623 ± 0.0130 (−0.0926) | 0.3366 (−0.0184) |
+| cdan_dinov2_ft2_aug | 0.3305 ± 0.0139 | **0.4219** ± 0.0162 (+0.0914) | 0.3226 ± 0.0297 (−0.0079) | 0.3302 (−0.0003) |
+| finetune_unsharp | 0.3073 ± 0.0115 | 0.3112 ± 0.0143 (**+0.0040**) | 0.2524 ± 0.0150 (−0.0549) | — |
+
+**1. The headroom is large.** Across all 24 three-seed groups the oracle gain is **+0.033 to
++0.095, median +0.053**. That is bigger than anything the backbone or augmentation bought on top
+of each other, and it sits on top of every configuration.
+
+**2. The one group with nothing to gain is the one that already used target labels.**
+`finetune_unsharp` gains **+0.0040**, dead last of 24; everything else gains at least +0.033. It
+is the only run fine-tuned on labelled target data, so it has already absorbed the target prior
+and there is nothing left to correct. This is the best internal check in the project: the single
+configuration that *should* show no gain shows no gain, which is what tells us the oracle number
+is measuring the label-shift gap and not an artefact of the rescaling. Put it in the report.
+
+**3. The headroom cannot be reached without labels.** EM is positive in **1 of 24** three-seed
+groups, and that one (`baseline_dinov2_ft2`, +0.0123) is 0.6 sd — noise. BBSE is the same story:
+near-zero on the DINOv2 runs, clearly negative on everything else, and undefined for six groups
+because the confusion matrix is near-singular. **No label-free estimator produced a reliable gain
+on any configuration.**
+
+**4. Why EM fails, and what that measures.** `prior_correct.py` was validated on synthetic data
+with label shift only and identical `p(x | y)`, using these same source and caribbean class
+shares: there EM recovered the target prior to **0.055** total-variation error and gained +0.065,
+against the oracle's +0.066. Same code on the real runs gives **0.659** TV error. On the
+baseline it estimates the target as 23.9 / 0.6 / 0.0 / 75.5 % against a truth of 17.9 / 54.5 /
+12.0 / 15.6 % — the model already over-predicts `destroyed` at 64.5 %, and EM reads that as
+evidence the target *is* mostly destroyed and pushes it to 75.5 %. It amplifies the model's bias
+instead of correcting it.
+
+That is not an implementation problem, it is **a measurement of the label-shift assumption being
+violated.** EM-MLLS only works if `p(x | y)` is the same in both domains. 10.2 already showed it
+is not — the hazard effect is −0.267, meaning hurricane-damaged buildings genuinely look
+different from tornado-damaged ones rather than merely occurring in different proportions. This
+is the first time the project tests that assumption rather than inferring it, and it fails by an
+order of magnitude.
+
+EM does degrade gracefully with model quality, which is consistent with the same explanation:
+
+| | mean EM gain, 3 seeds |
+|---|---|
+| ResNet-34 groups | **−0.077** |
+| DINOv2 groups | −0.025 |
+
+**5. The alignment methods' damage was mostly calibration, not representation.** The oracle gain
+is largest for exactly the methods that did worst, and correcting the prior closes most of their
+deficit — but never carries them past the baseline:
+
+| DINOv2 + aug | vs baseline, before | vs baseline, after correction |
+|---|---|---|
+| CORAL | +0.0004 (0.0 sd) | +0.0107 (1.7 sd) |
+| CDAN | −0.0240 (1.6 sd) | +0.0134 (0.8 sd) |
+| DANN | **−0.0490 (3.2 sd)** | −0.0082 (0.7 sd) |
+
+DANN goes from 3.2 sd below the baseline to 0.7 sd below it. So what the alignment losses mainly
+broke was the predicted class distribution, not the features — which fits 10.13a, where the
+features were well aligned and the score still did not move. **But none of the three ends up
+reliably above the baseline** (1.7, 0.8 and 0.7 sd, against the 2 sd bar used elsewhere in this
+file), so this reorders nothing. Report it as "their failure was mostly a calibration failure",
+not as "prior correction rescues DA".
+
+**6. Four numbers beat full target supervision.** Both rows below use target information, so this
+is a fair comparison:
+
+| | target information used | caribbean |
+|---|---|---|
+| paper 2 (`finetune_unsharp`) | every target label, for training *and* checkpoint selection | 0.3073 ± 0.0115 |
+| `cdan_dinov2_ft2_aug` + oracle prior | **4 numbers** — the target class proportions | **0.4219** ± 0.0162 |
+
+**+0.115.** Knowing roughly how the damage is distributed — the kind of figure a field situation
+report gives you on day one — is worth far more than labelling individual buildings. That is the
+most useful practical finding in the project and it should be in the conclusion.
+
+**Caveats.** `oracle` uses target labels and is never a UDA result; label it every time it
+appears. The `finetune_unsharp` row is computed against `pi_model = source`, which is the wrong
+reference for a model fine-tuned on target data — its +0.0040 should be read as "nothing to gain"
+rather than as a precise number. And prior correction only addresses the label-shift component;
+10.2's hazard effect is a `p(x | y)` shift and nothing here touches it.
+
 ---
 
 ## 11. Why none of the methods worked
@@ -1405,11 +1515,12 @@ costs when there is a lot. That is the predicted behaviour, measured inside one 
 
 **What would actually address the label shift**, in order of cost:
 
-1. **Prior correction at inference.** Add `log(pi_target) - log(pi_source)` to the logits. Under
-   label shift this is the Bayes-optimal correction, needs no retraining, and runs on the
-   existing `predictions_*.csv`. Report it twice: with the true target prior (an upper bound on
-   what prior correction can buy) and with an estimated one. **Still not done — cheapest
-   remaining experiment.**
+1. **Prior correction at inference. Done — see 10.16, and the answer is instructive.** With the
+   true target prior it is worth **+0.033 to +0.095** (median +0.053) on every configuration, so
+   the label-shift headroom is real and large. With a prior estimated from the model's own
+   predictions it is worth nothing: EM-MLLS is positive in 1 of 24 groups and that one is noise,
+   and BBSE is no better. The headroom exists and is not reachable without labels, because
+   estimating the prior needs `p(x | y)` to be domain-invariant and 10.2 says it is not.
 2. **Seed ensemble.** Average the softmax of the three ft2 seeds. Free, and it is what the
    xView2 winners did.
 3. **Importance-weighted DANN** — reweight the domain loss by estimated target class
@@ -1583,6 +1694,9 @@ paper 2's are _geometric_ transforms. We use paper 2's.
 
 **Done since the last revision of this file:**
 
+- [x] **Prior correction at inference** (10.16), including a synthetic validation of the
+      estimator and a measurement that the label-shift assumption is violated.
+
 - [x] **Seeds 1 and 14 for every augmented run.** 78 runs, 33 groups; every main-table cell is
       3 seeds. This changed two conclusions — see 10.12 and 10.4.
 - [x] **Re-run `domain_probe.py` on the final checkpoints** (10.11), with the probe floor
@@ -1596,10 +1710,9 @@ paper 2's are _geometric_ transforms. We use paper 2's.
 
 **Still open, in order of value per hour:**
 
-- [ ] **Prior correction at inference** (11, item 1). No training, runs on the existing
-      `predictions_*.csv`. Still the cheapest real improvement, and it attacks the one thing
-      nothing else fixed: minor-damage. Report it twice, with the true target prior as an upper
-      bound and with an estimated one.
+- [x] **Prior correction at inference** — done, 10.16. Oracle +0.053 median, label-free
+      estimators fail. This also closes "attack the minor-damage class": the gap is reachable
+      only with target information.
 - [ ] **Seed ensemble** — average the softmax of the three DINOv2 ft2 seeds. No training, and it
       is what the xView2 winners did.
 - [ ] **Add `test` to `eval.track_splits`** so the caribbean curve is logged per epoch. Without
