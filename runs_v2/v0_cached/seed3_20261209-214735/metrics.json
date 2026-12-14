@@ -1,0 +1,91 @@
+{
+  "group": "v0_cached",
+  "method": "baseline",
+  "seed": 3,
+  "minutes": 11.72,
+  "backbone": "dinov2_vits14_frozen_cached",
+  "epochs": 25,
+  "best_epoch": 21,
+  "variant": "v0_cached",
+  "spec": {
+    "tokens": false,
+    "attn": false,
+    "ln_res": false,
+    "cosine": false,
+    "logit_adj": false
+  },
+  "cached_features": "crops/wind_64/feat_dinov2_s14_126",
+  "augmentation": "none",
+  "source_val/macro_f1": 0.7200332922508994,
+  "source_val/accuracy": 0.8838392700473767,
+  "source_val/f1/no-damage": 0.9524728588661038,
+  "source_val/recall/no-damage": 0.9406719085060757,
+  "source_val/f1/minor-damage": 0.576271186440678,
+  "source_val/recall/minor-damage": 0.5964912280701754,
+  "source_val/f1/major-damage": 0.49142857142857144,
+  "source_val/recall/major-damage": 0.548936170212766,
+  "source_val/f1/destroyed": 0.8599605522682445,
+  "source_val/recall/destroyed": 0.8673740053050398,
+  "source_val/confusion": [
+    [
+      3948,
+      196,
+      19,
+      34
+    ],
+    [
+      115,
+      306,
+      71,
+      21
+    ],
+    [
+      10,
+      38,
+      129,
+      58
+    ],
+    [
+      20,
+      9,
+      71,
+      654
+    ]
+  ],
+  "test/macro_f1": 0.31208077736401757,
+  "test/accuracy": 0.32497678737233054,
+  "test/f1/no-damage": 0.3749199436403228,
+  "test/recall/no-damage": 0.7214690658121765,
+  "test/f1/minor-damage": 0.1866055300819786,
+  "test/recall/minor-damage": 0.10898320214233546,
+  "test/f1/major-damage": 0.18816388467374812,
+  "test/recall/major-damage": 0.159735001840265,
+  "test/f1/destroyed": 0.4986337510600207,
+  "test/recall/destroyed": 0.7517045454545455,
+  "test/confusion": [
+    [
+      2927,
+      281,
+      123,
+      726
+    ],
+    [
+      7040,
+      1343,
+      1147,
+      2793
+    ],
+    [
+      1036,
+      319,
+      434,
+      928
+    ],
+    [
+      554,
+      128,
+      192,
+      2646
+    ]
+  ]
+}

@@ -1,0 +1,16 @@
+experiment: disc_strong   seeds: 1   epochs: 25
+
+run group                        config    seed     est
+dann_aug_discC                   dann      1       SKIP
+cdan_aug_discC                   cdan      1       SKIP
+dann_dinov2_ft2_aug_discC        dann      1       156m
+cdan_dinov2_ft2_aug_discC        cdan      1       154m
+
+estimated total: 5h 10m   (finishes about Sat 23:22)
+
+started : Sat 12 Dec 2026 18:12:03 EST
+--- dann_aug_discC seed1   already finished, skipping
+--- cdan_aug_discC seed1   already finished, skipping
+--- dann_dinov2_ft2_aug_discC seed1   started Sat 18:12:03   -> logs/dann_dinov2_ft2_aug_discC_seed1.log
+    done in 156 min   best macro_f1 on source_val: 0.7402
+--- cdan_dinov2_ft2_aug_discC seed1   started Sat 20:48:39   -> logs/cdan_dinov2_ft2_aug_discC_seed1.log
